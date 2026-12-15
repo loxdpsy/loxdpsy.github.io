@@ -1648,7 +1648,19 @@ a.discord-dialog__activity-card-title:hover { color: var(--activity-accent); tex
   line-height: 1.15 !important;
   white-space: nowrap !important;
 }
-.hero__crest .tclock__readout > .tclock__tz,
+.hero__crest .tclock__readout > .tclock__tz {
+  grid-column: 1 / -1 !important;
+  grid-row: 2 !important;
+  justify-self: start !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere !important;
+  text-overflow: clip !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
 .hero__crest .tclock__readout > .tclock__day-tag {
   grid-column: 1 !important;
   grid-row: 2 !important;
@@ -3962,4 +3974,33 @@ html[data-page="dontoliver"] #dontoliver > .dt-wrap,
     white-space:normal;
   }
   .discord-activity-dialog .discord-dialog__activity-marquee-copy[aria-hidden="true"]{ display:none; }
+}
+
+/* Let the live Discord profile/activity stack wrap before its identity line is squeezed. */
+.discord-activity-dialog .discord-dialog__topbar {
+  min-width: 0;
+  gap: 8px;
+}
+.discord-activity-dialog .discord-dialog__topbar .discord-dialog__eyebrow {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__p-top {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-info {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 100%;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row {
+  min-width: 0;
+  max-width: 100%;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-user {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }

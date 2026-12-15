@@ -6358,13 +6358,8 @@
       const oh = Math.floor(absM / 60);
       const om = absM % 60;
       const utcTag = 'UTC' + sign + oh + (om ? ':' + String(om).padStart(2, '0') : '');
-      const h24 = now.getHours();
-      const ampm = h24 >= 12 ? 'PM' : 'AM';
-      const h12 = (h24 % 12) || 12;
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      const ss = String(now.getSeconds()).padStart(2, '0');
       const city = tzName ? tzName.split('/').pop().replace(/_/g, ' ') : 'LOCAL';
-      return city + ' · ' + utcTag + ' · ' + h12 + ':' + mm + ':' + ss + ' ' + ampm;
+      return city + ' · ' + utcTag;
     }
     if (tzEl) tzEl.textContent = resolveVisitorTzLabel();
 
@@ -12574,14 +12569,12 @@
           build.textContent = 'Sync this character to see current stats';
         }
         btn.setAttribute('aria-label', `${m.name} · ${m.role} · ${meta.textContent}`);
+        btn.title = `Open ${m.name}'s synced character profile`;
         btn.append(im, nm, rl, meta, build);
         btn.addEventListener('click', () => {
-          const gTab = $('ptab-genshin');
-          if (gTab) gTab.click();
-          setTimeout(() => {
-            const wrap = $('enka-showcase-wrap');
-            if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 40);
+          if (typeof window.openGenshinCharScreen === 'function') {
+            window.openGenshinCharScreen(m.name, 'attributes');
+          }
         });
         tGrid.appendChild(btn);
       });

@@ -284,13 +284,6 @@
       return SKIRK_VOICELINES[idx];
     }
     window.__giPickSkirkVoice = pickRandomSkirkVoice;
-    window.__giGetSkirkVoLang = () => skirkVoLang;
-    window.__giSetSkirkVoLang = (lang) => {
-      skirkVoLang = lang === 'jp' ? 'jp' : 'en';
-      try { localStorage.setItem(SKIRK_VO_LANG_KEY, skirkVoLang); } catch {}
-      const btn = document.getElementById('skirk-vo-lang-btn');
-      if (btn) btn.textContent = skirkVoLang === 'jp' ? 'VO: JP' : 'VO: EN';
-    };
 
     // ---- Replayable Official Etherealmber / Atlas Commerce Sunburst Lockup (ONLY on #etherealmber) ----
     const lockupTimers = new Map();
@@ -1148,6 +1141,8 @@
       const vo = SKIRK_VOICELINES[safe];
       lastVoiceIdx = safe;
       try { warmSkirkSfx(); } catch {}
+      stopAllSkirkAudio();
+      const voiceUrls = skirkVoLang === 'jp' ? vo.jpUrls : vo.enUrls;
 
       let cardGlowMs = 2600;
       const syncCardGlow = (ms) => {
@@ -1167,19 +1162,13 @@
         try { window.__giSkirkVoiceImpact(safe); } catch {}
       }
       syncCardGlow(cardGlowMs);
+      playSkirkVoiceChain(voiceUrls, 0, (audioEl, clipIdx, totalClips) => {
+        if (!audioEl || !Number.isFinite(audioEl.duration) || audioEl.duration <= 0.2) return;
+        const isChained = clipIdx + 1 < totalClips;
+        cardGlowMs = Math.max(1800, Math.min(5800, Math.round(audioEl.duration * 1000 + (isChained ? 1300 : 520))));
+        syncCardGlow(cardGlowMs);
+      });
 
-      try {
-        playRealVoidShatterAndVoice(vo, (audioEl, clipIdx, totalClips) => {
-          const isChained = clipIdx + 1 < totalClips;
-          if (typeof window.__giSyncSakugaAudio === 'function') {
-            try { window.__giSyncSakugaAudio(audioEl, { chained: isChained, tailMs: 520 }); } catch {}
-          }
-          if (audioEl && Number.isFinite(audioEl.duration) && audioEl.duration > 0.2) {
-            cardGlowMs = Math.max(1800, Math.min(5800, Math.round(audioEl.duration * 1000 + (isChained ? 1300 : 520))));
-            syncCardGlow(cardGlowMs);
-          }
-        });
-      } catch {}
     };
     window.__giSkirkVoicelines = SKIRK_VOICELINES;
 
@@ -1256,6 +1245,8 @@
     window.__giSetSkirkVoLang = (lang) => {
       skirkVoLang = lang === 'jp' ? 'jp' : 'en';
       try { localStorage.setItem(SKIRK_VO_LANG_KEY, skirkVoLang); } catch {}
+      const heroButton = document.getElementById('skirk-vo-lang-btn');
+      if (heroButton) heroButton.textContent = skirkVoLang === 'jp' ? 'VO: JP' : 'VO: EN';
       document.querySelectorAll('[data-skirk-vo-lang]').forEach((b) => {
         b.classList.toggle('is-active', b.getAttribute('data-skirk-vo-lang') === skirkVoLang);
       });
@@ -1360,9 +1351,3 @@
       });
     }
   })();
-
-
-  /* ==========================================================================
-     PR #39: Black Clover — Asta & Liebe Engine (Skirk Layout x bclover.jp DNA)
-     100% Real Official Assets & Real Cast Audio (Zero AI Images / Zero AI Voices)
-     ========================================================================== */

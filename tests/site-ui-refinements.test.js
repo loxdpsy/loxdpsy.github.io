@@ -154,6 +154,10 @@ test('global Discord dialog restores the former profile details beside the live 
   const dialogStyles = refinements.slice(refinements.indexOf('/* Restored RPC profile, paired'));
   assert.match(dialogStyles, /\.discord-dialog__layout\s*\{[\s\S]*?grid-template-columns: minmax\(0, \.88fr\) 14px minmax\(0, 1\.12fr\)/);
   assert.match(dialogStyles, /@media \(max-width: 820px\)[\s\S]*?\.discord-dialog__layout\s*\{[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(refinements, /\.discord-activity-dialog \.discord-dialog__layout \.gi-rpc__p-top\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(refinements, /\.discord-activity-dialog \.discord-dialog__layout \.gi-rpc__dc-info\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%/);
+  assert.match(refinements, /\.discord-activity-dialog \.discord-dialog__layout \.gi-rpc__dc-user\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(refinements, /\.discord-activity-dialog \.discord-dialog__topbar \.discord-dialog__eyebrow\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
 
 test('the Genshin-only navigation rail is removed while shared page tabs remain', () => {
@@ -319,7 +323,7 @@ test('shared reading colors, footer controls, and Etherealmber labels stay acces
   assert.ok(refinements.includes('footer.footer .footer__legal-btn {'));
   assert.ok(refinements.includes('footer.footer .footer__service-pill {\n  min-height: 32px;'));
   assert.match(html, /atlas-bento\.css\?v=97["']/);
-  assert.match(html, /ui-refinements\.css\?v=127["']/);
+  assert.match(html, /ui-refinements\.css\?v=128["']/);
   assert.ok(refinements.includes('min-height: 44px;\n    text-align: center;'));
   assert.match(palettes['Don Garage'], /color-scheme:\s*light;/);
   assert.match(palettes['Don Studio'], /color-scheme:\s*dark;/);
@@ -406,11 +410,17 @@ test('Discord dialog publishes live Lanyard details and renders multiple activit
   assert.match(core, /joinable:\s*Boolean\(item\.joinable\)/);
 });
 
-test('Genshin clock readouts stay separated and shared labels have room to wrap', () => {
+test('Genshin clock readouts stay separated and the complete UTC/timezone label remains visible', () => {
   assert.match(html, /tclock__readout--current/);
   assert.match(html, /tclock__readout--target/);
+  assert.match(core, /return city \+ ' · ' \+ utcTag;/, 'the timezone chip avoids duplicating the already-visible clock time');
+  assert.match(pagesCss, /\.tclock__tz\s*\{[\s\S]*?white-space:\s*normal;[\s\S]*?overflow:\s*visible;[\s\S]*?text-overflow:\s*clip;/);
+  const timezoneStyles = pagesCss.match(/\.tclock__tz\s*\{([^}]*)\}/);
+  assert.ok(timezoneStyles, 'base clock timezone style exists');
+  assert.doesNotMatch(timezoneStyles[1], /white-space:\s*nowrap|overflow:\s*hidden|text-overflow:\s*ellipsis/);
   assert.match(refinements, /\.hero__crest \.tclock\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(refinements, /\.hero__crest \.tclock__wheel\s*\{[\s\S]*?width: min\(330px, 82vw, 100%\) !important;[\s\S]*?max-width: 100% !important/);
+  assert.match(refinements, /\.hero__crest \.tclock__readout > \.tclock__tz\s*\{[\s\S]*?grid-column: 1 \/ -1 !important;[\s\S]*?overflow-wrap: anywhere !important/);
   assert.match(refinements, /@media \(min-width: 861px\) and \(max-width: 1020px\)[\s\S]*?\.hero__grid\s*\{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(350px, \.72fr\) !important/);
   assert.match(refinements, /@media \(min-width:\s*1200px\)[\s\S]*?\.hero__crest \.tclock__wheel/);
 });
@@ -461,7 +471,7 @@ test('Discord topbar hover feedback keeps its pointer hitbox stationary', () => 
   assert.doesNotMatch(baseRule[1], /transition:[^;]*\btransform\b/i);
   assert.match(hoverRule[1], /transform:\s*none !important;/);
   assert.doesNotMatch(hoverRule[1], /translate|scale|rotate/i);
-  assert.ok(html.includes('css/ui-refinements.css?v=127'), 'the hover fix must bypass cached stylesheets');
+  assert.ok(html.includes('css/ui-refinements.css?v=128'), 'the clipping fix must bypass cached stylesheets');
 });
 
 test('hovering or focusing Discord preserves the minimized header and stable activity hit area', () => {
@@ -586,6 +596,18 @@ test('the wish archive table keeps totals aligned and scrolls rather than crushi
   assert.match(genshinCss, /@media \(max-width:1020px\)[\s\S]*?#wpanel-overall:not\(\[hidden\]\)\{ grid-template-columns:minmax\(0,1fr\) !important; \}/);
   assert.match(genshinCss, /#wpanel-overall \.wish-table tfoot td\.wish-total-label\{[\s\S]*?text-align:left !important/);
   assert.match(genshinCss, /#era-compare-chart \.wchart-row\{[\s\S]*?minmax\(0,1fr\)/);
+});
+
+test('tapping a Skirk squad card opens the tapped teammate’s synced character sheet', () => {
+  const skirkPage = core.slice(core.indexOf('function setupSkirkPage'), core.indexOf('const DISCORD_RPC_CONFIG'));
+  const cardsStart = skirkPage.indexOf('const tGrid = $(\'skirk-team-grid\')');
+  const cardsEnd = skirkPage.indexOf('// Playstyle dual-stance tabs', cardsStart);
+  const squadCards = skirkPage.slice(cardsStart, cardsEnd);
+
+  assert.match(html, /Tap a teammate to open their synced profile/);
+  assert.match(squadCards, /btn\.addEventListener\('click', \(\) => \{\s*if \(typeof window\.openGenshinCharScreen === 'function'\) \{\s*window\.openGenshinCharScreen\(m\.name, 'attributes'\);\s*\}\s*\}\);/);
+  assert.match(squadCards, /btn\.title = `Open \$\{m\.name\}'s synced character profile`;/);
+  assert.doesNotMatch(squadCards, /ptab-genshin|enka-showcase-wrap|scrollIntoView/);
 });
 
 test('Skirk cards and DPS summary follow synced Enka levels, talents, stats, and the active rotation model', () => {
