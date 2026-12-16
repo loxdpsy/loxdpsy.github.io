@@ -160,6 +160,23 @@ test('global Discord dialog restores the former profile details beside the live 
   assert.match(refinements, /\.discord-activity-dialog \.discord-dialog__topbar \.discord-dialog__eyebrow\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
 
+test('the mobile Discord live-presence identity is centered and adjusted within the dialog', () => {
+  const marker = '/* Center the live Discord identity stack on phones';
+  const centeredPresence = refinements.slice(refinements.lastIndexOf(marker));
+  assert.notEqual(refinements.lastIndexOf(marker), -1, 'narrow-screen presence styles should exist');
+  for (const rule of [
+    '@media (max-width: 480px)',
+    '.gi-rpc__p-top {', 'flex-direction: column;', 'align-items: center;',
+    '.gi-rpc__dc-info {', 'width: 100%;', 'text-align: center;',
+    '.gi-rpc__dc-row {', 'justify-content: center;',
+    '.discord-dialog__activity-title,', '.discord-dialog__activity-sub {',
+    'css/ui-refinements.css?v=129'
+  ]) {
+    const source = rule.startsWith('css/') ? html : centeredPresence;
+    assert.ok(source.includes(rule), `expected centered mobile presence rule: ${rule}`);
+  }
+});
+
 test('the Genshin-only navigation rail is removed while shared page tabs remain', () => {
   assert.doesNotMatch(html, /gi-subnav|subnav-hover-zone/);
   assert.doesNotMatch(core, /gi-subnav|subnav-hover-zone|setupMobileSubnavDrawer|setupSidebarScrollSpy/);
@@ -323,7 +340,7 @@ test('shared reading colors, footer controls, and Etherealmber labels stay acces
   assert.ok(refinements.includes('footer.footer .footer__legal-btn {'));
   assert.ok(refinements.includes('footer.footer .footer__service-pill {\n  min-height: 32px;'));
   assert.match(html, /atlas-bento\.css\?v=97["']/);
-  assert.match(html, /ui-refinements\.css\?v=128["']/);
+  assert.match(html, /ui-refinements\.css\?v=129["']/);
   assert.ok(refinements.includes('min-height: 44px;\n    text-align: center;'));
   assert.match(palettes['Don Garage'], /color-scheme:\s*light;/);
   assert.match(palettes['Don Studio'], /color-scheme:\s*dark;/);
@@ -471,7 +488,7 @@ test('Discord topbar hover feedback keeps its pointer hitbox stationary', () => 
   assert.doesNotMatch(baseRule[1], /transition:[^;]*\btransform\b/i);
   assert.match(hoverRule[1], /transform:\s*none !important;/);
   assert.doesNotMatch(hoverRule[1], /translate|scale|rotate/i);
-  assert.ok(html.includes('css/ui-refinements.css?v=128'), 'the clipping fix must bypass cached stylesheets');
+  assert.ok(html.includes('css/ui-refinements.css?v=129'), 'the clipping fix must bypass cached stylesheets');
 });
 
 test('hovering or focusing Discord preserves the minimized header and stable activity hit area', () => {
