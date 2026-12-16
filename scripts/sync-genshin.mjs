@@ -616,6 +616,50 @@ export function buildShowcaseBlock(avatars) {
   ].join('\n');
 }
 
+function hasEarlyReopenSignal(text) {
+  const plain = String(text || '');
+  return /\bmaintenance\s+has\s+ended\s+early\b/i.test(plain)
+    && /\bservers?\s+are\s+live\b/i.test(plain);
+}
+
+export function applyEarlyReopenToMaintenance(data, now = new Date()) {
+  if (!data) return data;
+  const startMs = Date.parse(data.maintenanceStartISO || '');
+  const scheduledEndMs = Date.parse(data.maintenanceEndISO || '');
+  const nowMs = now.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(scheduledEndMs) || nowMs < startMs) return data;
+
+  const actualEndMs = nowMs < scheduledEndMs ? nowMs : scheduledEndMs;
+  return {
+    ...data,
+    maintenanceEndISO: new Date(actualEndMs).toISOString().replace('.000Z', 'Z'),
+    maintenanceDurationMin: Math.round((actualEndMs - startMs) / 60_000),
+    maintenanceNote: 'Maintenance ended early; servers are live across all regions.',
+    maintenanceEndedEarly: true
+  };
+}
+
+export function preserveEarlyMaintenanceEnd(data, saved = {}) {
+  if (!data) return data;
+  const startMs = Date.parse(data.maintenanceStartISO || '');
+  const savedStartMs = Date.parse(saved.maintenanceStartISO || '');
+  const newEndMs = Date.parse(data.maintenanceEndISO || '');
+  const savedEndMs = Date.parse(saved.maintenanceEndISO || '');
+  const savedNote = String(saved.maintenanceNote || '');
+  const markedEarly = /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(savedNote);
+  if (!markedEarly || !Number.isFinite(startMs) || !Number.isFinite(savedStartMs)
+    || !Number.isFinite(newEndMs) || !Number.isFinite(savedEndMs)
+    || startMs !== savedStartMs || savedEndMs <= startMs || savedEndMs >= newEndMs) return data;
+
+  return {
+    ...data,
+    maintenanceEndISO: new Date(savedEndMs).toISOString().replace('.000Z', 'Z'),
+    maintenanceDurationMin: Math.round((savedEndMs - startMs) / 60_000),
+    maintenanceNote: savedNote,
+    maintenanceEndedEarly: true
+  };
+}
+
 // ── 2. Banner Countdown parser (https://genshin-countdown.gengamer.in/) ──
 export function parseGengamerBannerHtml(html, now = new Date()) {
   const raw = String(html || '');
@@ -627,6 +671,7 @@ export function parseGengamerBannerHtml(html, now = new Date()) {
   bannerSubtitle = bannerSubtitle.replace(/\s+Banner\s+Countdown$/i, '').trim();
 
   const plain = stripTags(raw).replace(/\n+/g, '\n');
+  const serversLive = hasEarlyReopenSignal(plain);
   const noteMatch = /(Genshin\s+Impact\s+(?:Version\s+|v)?\d+\.\d+[^\n.]{0,180}\.)/i.exec(plain);
   const bannerReleaseNote = noteMatch ? noteMatch[1].trim() : '';
   const versionMatch = /Genshin\s+Impact\s+(?:Version\s+|v)?(\d+\.\d+)/i.exec(bannerTitle) || /Genshin\s+Impact\s+(?:Version\s+|v)?(\d+\.\d+)/i.exec(plain);
@@ -673,7 +718,8 @@ export function parseGengamerBannerHtml(html, now = new Date()) {
     bannerVersion,
     versionReleaseDate,
     bannerDefaultServer: 'america',
-    bannerTimesISO: times
+    bannerTimesISO: times,
+    serversLive
   };
 }
 
@@ -702,6 +748,7 @@ export function parseGengamerMaintenanceHtml(html, now = new Date()) {
     : 'Genshin Impact Maintenance Countdown';
 
   const plain = stripTags(raw).replace(/\n+/g, '\n');
+  const serversLive = hasEarlyReopenSignal(plain);
   const startRe = new RegExp(`(?:Start|Maintenance|Release)\\s+Date\\s*&\\s*Time:\\s*([^\\n<|]{6,72}?\\b${TZ_PAT}\\b)`, 'gi');
   const found = [];
   let m;
@@ -729,8 +776,7 @@ export function parseGengamerMaintenanceHtml(html, now = new Date()) {
     : 'Primogems ×300';
 
   const isInProgress = /Time\s+until\s+maintenance\s+ends/i.test(plain);
-
-  return {
+  const parsed = {
     maintenanceTitle,
     maintenanceStartISO: startISO,
     maintenanceEndISO: endISO,
@@ -738,6 +784,7 @@ export function parseGengamerMaintenanceHtml(html, now = new Date()) {
     maintenanceRewards,
     maintenanceNote: isInProgress ? 'Servers currently undergoing scheduled update.' : 'Global simultaneous 5-hour update window (Asia · Europe · America).'
   };
+  return serversLive ? applyEarlyReopenToMaintenance(parsed, now) : parsed;
 }
 
 export function buildMaintenanceBlock(data) {
@@ -2574,8 +2621,14 @@ async function main() {
       parse: (payload) => parseGengamerMaintenanceHtml(payload, now),
       validate: (value) => isValidMaintenanceData(value, now)
     });
-    const parsed = result.value;
+    let parsed = result.value;
+    if (parsed && latestBanner?.serversLive) parsed = applyEarlyReopenToMaintenance(parsed, now);
     if (parsed) {
+      parsed = preserveEarlyMaintenanceEnd(parsed, {
+        maintenanceStartISO: readConfigString(html, 'maintenanceStartISO'),
+        maintenanceEndISO: readConfigString(html, 'maintenanceEndISO'),
+        maintenanceNote: readConfigString(html, 'maintenanceNote')
+      });
       latestMaint = parsed;
       if (hasMarkerPair(html, MAINT_START, MAINT_END)) {
         const mr = replaceMaintenanceBlock(html, parsed, { force: opts.force });

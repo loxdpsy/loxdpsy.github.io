@@ -43,6 +43,55 @@ test('banner parser extracts a version and release date from optional Version wo
   assert.equal(parseHumanDateToISO('December 16, 2026 at 13:00 PM UTC', now), '');
 });
 
+test('early server reopening clears stale maintenance and banner countdowns without sync reverting it', async () => {
+  const {
+    applyEarlyReopenToMaintenance,
+    isValidMaintenanceData,
+    parseGengamerBannerHtml,
+    parseGengamerMaintenanceHtml,
+    preserveEarlyMaintenanceEnd
+  } = await syncModule;
+  const now = new Date('2026-12-16T01:57:30Z');
+  const liveNotice = 'Good Luck! Maintenance has ended early and the servers are live.';
+  const bannerHtml = `
+    <h1>Genshin Impact 7.3 Banner Countdown</h1>
+    <h2>Anastasya (Tsaritsa) and Danica Banner Countdown</h2>
+    <p>Asia · Europe · America Release Date &amp; Time: December 16, 2026 at 3:00 AM UTC</p>
+    <p>${liveNotice}</p>
+  `;
+  const banner = parseGengamerBannerHtml(bannerHtml, now);
+  assert.equal(banner.serversLive, true);
+  assert.equal(banner.bannerTimesISO.america, '2026-12-16T03:00:00Z');
+
+  const maintenanceHtml = `
+    <h1>Genshin Impact 7.3 Maintenance Countdown</h1>
+    <p>Maintenance Date &amp; Time: December 15, 2026 at 10:00 PM UTC</p>
+    <p>End Date &amp; Time: December 16, 2026 at 3:00 AM UTC</p>
+    <p>Maintenance Rewards: Primogems x300</p>
+    <p>${liveNotice}</p>
+  `;
+  const endedEarly = parseGengamerMaintenanceHtml(maintenanceHtml, now);
+  assert.equal(endedEarly.maintenanceEndISO, '2026-12-16T01:57:30Z');
+  assert.equal(endedEarly.maintenanceDurationMin, 238);
+  assert.match(endedEarly.maintenanceNote, /ended early.*servers are live/i);
+  assert.equal(isValidMaintenanceData(endedEarly, now), true);
+
+  const scheduled = parseGengamerMaintenanceHtml(maintenanceHtml.replace(`<p>${liveNotice}</p>`, ''), now);
+  assert.equal(scheduled.maintenanceEndISO, '2026-12-16T03:00:00Z');
+  const adjustedFromBannerSignal = applyEarlyReopenToMaintenance(scheduled, now);
+  assert.equal(adjustedFromBannerSignal.maintenanceEndISO, '2026-12-16T01:57:30Z');
+
+  const savedEarly = {
+    maintenanceStartISO: '2026-12-15T22:00:00Z',
+    maintenanceEndISO: '2026-12-16T01:57:00Z',
+    maintenanceNote: 'Maintenance ended early; servers are live across all regions.'
+  };
+  const preserved = preserveEarlyMaintenanceEnd(scheduled, savedEarly);
+  assert.equal(preserved.maintenanceEndISO, savedEarly.maintenanceEndISO);
+  assert.equal(preserved.maintenanceDurationMin, 237);
+  assert.equal(preserveEarlyMaintenanceEnd({ ...scheduled, maintenanceStartISO: '2027-01-26T22:00:00Z' }, savedEarly).maintenanceEndISO, '2026-12-16T03:00:00Z');
+});
+
 test('event normalizers merge useful data while preserving saved events through sparse or invalid responses', async () => {
   const { normalizeHoyolabEvents, hasValidHoyolabEvents, normalizeEnneadEvents, hasValidEnneadCalendar } = await syncModule;
   const saved = [{

@@ -1179,7 +1179,13 @@
     const endMs = CONFIG.maintenanceEndISO ? Date.parse(CONFIG.maintenanceEndISO) : (startMs + durMin * 60000);
 
     if ($('maint-title')) $('maint-title').textContent = CONFIG.maintenanceTitle || 'Genshin Impact Maintenance';
-    if ($('maint-subtitle')) $('maint-subtitle').textContent = CONFIG.maintenanceNote || '';
+    if ($('maint-subtitle')) {
+      const note = String(CONFIG.maintenanceNote || '');
+      const earlyReopenConfirmed = nowMs >= endMs && /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(note);
+      $('maint-subtitle').textContent = earlyReopenConfirmed
+        ? 'Maintenance ended early; servers are live across all regions.'
+        : note;
+    }
     if ($('maint-reward-badge')) $('maint-reward-badge').textContent = CONFIG.maintenanceRewards || 'Primogems ×300';
 
     if (!Number.isFinite(startMs)) {
@@ -1228,40 +1234,93 @@
     }
   }
 
+  function getVersionFromCountdownTitle(title) {
+    return /\b(\d+\.\d+)\b/.exec(String(title || ''))?.[1] || '';
+  }
+
+  function getBannerTargetMs(server = selectedServer) {
+    const times = CONFIG.bannerTimesISO || {};
+    const scheduledIso = times[server] || times.america || times.europe || times.asia || '';
+    const scheduledMs = Date.parse(scheduledIso);
+    if (!Number.isFinite(scheduledMs)) return NaN;
+
+    const maintenanceStartMs = Date.parse(CONFIG.maintenanceStartISO || '');
+    const earlyEndMs = Date.parse(CONFIG.maintenanceEndISO || '');
+    const earlyNote = /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(String(CONFIG.maintenanceNote || ''));
+    const sameVersion = getVersionFromCountdownTitle(CONFIG.maintenanceTitle) !== ''
+      && getVersionFromCountdownTitle(CONFIG.maintenanceTitle) === getVersionFromCountdownTitle(CONFIG.bannerTitle);
+    const earlyReleaseWindowMs = 12 * 60 * 60 * 1000;
+    if (earlyNote && sameVersion && Number.isFinite(maintenanceStartMs) && Number.isFinite(earlyEndMs)
+      && earlyEndMs > maintenanceStartMs && earlyEndMs < scheduledMs
+      && scheduledMs - earlyEndMs <= earlyReleaseWindowMs) {
+      return earlyEndMs;
+    }
+    return scheduledMs;
+  }
+
+  function hasActiveWishBanner(nowMs = Date.now()) {
+    return (Array.isArray(CONFIG.versionEvents) ? CONFIG.versionEvents : []).some((event) => {
+      if (event?.category !== 'wish') return false;
+      const startMs = Date.parse(`${String(event.start || '')}T00:00:00Z`);
+      const endDayMs = Date.parse(`${String(event.end || '')}T00:00:00Z`);
+      return Number.isFinite(startMs) && Number.isFinite(endDayMs)
+        && nowMs >= startMs && nowMs < endDayMs + 86400000;
+    });
+  }
+
+  function getLiveBannerLabel() {
+    const version = getVersionFromCountdownTitle(CONFIG.bannerTitle);
+    return version ? `Version ${version} Banners Live` : 'Banners Live';
+  }
+
+  function getLiveBannerNotice(allServers) {
+    const version = getVersionFromCountdownTitle(CONFIG.bannerTitle);
+    const eventLabel = version ? `Version ${version} Event Wishes` : 'Current Event Wishes';
+    return `${eventLabel} are live ${allServers ? 'across all servers.' : `on ${selectedServer.toUpperCase()}.`}`;
+  }
+
   function renderBannerTick() {
     const card = $('banner-card');
     if (!card) return;
     const nowMs = Date.now();
-    const times = CONFIG.bannerTimesISO || {};
-    const targetIso = times[selectedServer] || times.america || times.europe || times.asia || '';
-    const targetMs = Date.parse(targetIso);
+    const targetMs = getBannerTargetMs(selectedServer);
+    const targetIso = Number.isFinite(targetMs) ? new Date(targetMs).toISOString() : '';
 
     if ($('banner-title')) $('banner-title').textContent = CONFIG.bannerTitle || 'Event Wish Banner Countdown';
     if ($('banner-subtitle')) $('banner-subtitle').textContent = CONFIG.bannerSubtitle || '';
 
-    const serverEntries = ['america', 'europe', 'asia'].map((k) => Date.parse(times[k] || '')).filter(Number.isFinite);
+    const serverEntries = ['america', 'europe', 'asia'].map((key) => getBannerTargetMs(key)).filter(Number.isFinite);
     const allEnded = !serverEntries.length || serverEntries.every((ms) => ms <= nowMs);
+    const targetEnded = !Number.isFinite(targetMs) || targetMs <= nowMs;
+    const bannerLive = targetEnded && hasActiveWishBanner(nowMs);
     card.classList.toggle('is-all-ended', allEnded);
+    card.classList.toggle('is-live', bannerLive);
+    card.classList.toggle('is-ended', targetEnded && !bannerLive);
 
-    const uniqueTimes = new Set(['america', 'europe', 'asia'].map((k) => times[k]).filter(Boolean));
+    const uniqueTimes = new Set(serverEntries.map((ms) => String(ms)));
     if ($('banner-server-note')) {
       $('banner-server-note').textContent = uniqueTimes.size <= 1
         ? 'Simultaneous global launch across America, Europe, and Asia.'
         : 'Staggered release times by server region.';
     }
 
-    if (!Number.isFinite(targetMs) || targetMs <= nowMs) {
-      card.classList.add('is-ended');
-      if ($('banner-status-text')) $('banner-status-text').textContent = 'Ended';
-      if ($('banner-when')) $('banner-when').textContent = Number.isFinite(targetMs) ? `Released ${fmtLocalDateTime(targetIso)}` : 'TBA';
+    if (targetEnded) {
+      if ($('banner-status-text')) $('banner-status-text').textContent = bannerLive ? 'Live Now' : 'Ended';
+      if ($('banner-when')) $('banner-when').textContent = Number.isFinite(targetMs)
+        ? `${bannerLive ? 'Live since' : 'Released'} ${fmtLocalDateTime(targetIso)}` : 'TBA';
       if ($('banner-utc')) $('banner-utc').textContent = Number.isFinite(targetMs) ? fmtUtcDateTime(targetIso) : '';
-      if ($('banner-ended-text')) {
+      if (bannerLive) {
+        const liveText = $('banner-live-text');
+        if (liveText) liveText.textContent = getLiveBannerNotice(allEnded);
+      } else if ($('banner-ended-text')) {
         $('banner-ended-text').textContent = allEnded
           ? 'This banner countdown has ended across all servers. Next banner updates automatically on sync.'
           : `Countdown ended on ${selectedServer.toUpperCase()}. Switch server tab for active regions.`;
       }
+      for (const id of ['bcd-days', 'bcd-hours', 'bcd-mins', 'bcd-secs']) {
+        if ($(id)) $(id).textContent = '00';
+      }
     } else {
-      card.classList.remove('is-ended');
       if ($('banner-status-text')) $('banner-status-text').textContent = 'Upcoming Banner';
       if ($('banner-when')) $('banner-when').textContent = fmtLocalDateTime(targetIso);
       if ($('banner-utc')) $('banner-utc').textContent = fmtUtcDateTime(targetIso);
@@ -1323,12 +1382,14 @@
     if (Number.isFinite(lsMs) && lsMs > nowMs) candidates.push({ label: 'Stream', ms: lsMs - nowMs });
     else if (Number.isFinite(lsMs) && nowMs - lsMs < lsDur) { el.textContent = 'Stream Live'; return; }
 
-    const bMs = Date.parse(CONFIG.bannerTimesISO?.[selectedServer] || CONFIG.bannerTimesISO?.america || '');
-    if (Number.isFinite(bMs) && bMs > nowMs) candidates.push({ label: '7.3 Banner', ms: bMs - nowMs });
+    const bMs = getBannerTargetMs(selectedServer);
+    if (Number.isFinite(bMs) && bMs > nowMs) candidates.push({ label: `${getVersionFromCountdownTitle(CONFIG.bannerTitle) || 'Event'} Banner`, ms: bMs - nowMs });
 
     candidates.sort((a, b) => a.ms - b.ms);
     if (candidates.length) {
       el.textContent = `${fmtCompactDelta(candidates[0].ms)} (${candidates[0].label})`;
+    } else if (Number.isFinite(bMs) && bMs <= nowMs && hasActiveWishBanner(nowMs)) {
+      el.textContent = getLiveBannerLabel();
     } else {
       el.textContent = 'Ended';
     }
@@ -1523,10 +1584,22 @@
         CONFIG.bannerTimesISO = data.banner.timesISO;
       }
       if (data?.maintenance?.startISO) {
+        const incomingStartISO = data.maintenance.startISO;
+        const incomingEndISO = data.maintenance.endISO || CONFIG.maintenanceEndISO;
+        const savedStartMs = Date.parse(CONFIG.maintenanceStartISO || '');
+        const incomingStartMs = Date.parse(incomingStartISO || '');
+        const savedEndMs = Date.parse(CONFIG.maintenanceEndISO || '');
+        const incomingEndMs = Date.parse(incomingEndISO || '');
+        const preserveEarlyEnd = Number.isFinite(savedStartMs) && savedStartMs === incomingStartMs
+          && /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(String(CONFIG.maintenanceNote || ''))
+          && Number.isFinite(savedEndMs) && Number.isFinite(incomingEndMs)
+          && savedEndMs < incomingEndMs;
         CONFIG.maintenanceTitle = data.maintenance.title || CONFIG.maintenanceTitle;
-        CONFIG.maintenanceStartISO = data.maintenance.startISO;
-        CONFIG.maintenanceEndISO = data.maintenance.endISO || CONFIG.maintenanceEndISO;
-        CONFIG.maintenanceDurationMin = data.maintenance.durationMin || CONFIG.maintenanceDurationMin;
+        CONFIG.maintenanceStartISO = incomingStartISO;
+        if (!preserveEarlyEnd) {
+          CONFIG.maintenanceEndISO = incomingEndISO;
+          CONFIG.maintenanceDurationMin = data.maintenance.durationMin || CONFIG.maintenanceDurationMin;
+        }
         CONFIG.maintenanceRewards = data.maintenance.rewards || CONFIG.maintenanceRewards;
       }
       if (data?.livestream?.iso) {
@@ -2199,14 +2272,17 @@
 
     const dlBanner = $('download-banner-ics-btn');
     if (dlBanner) {
-      dlBanner.addEventListener('click', () => downloadIcs({
-        filename: `genshin-banner-${selectedServer}.ics`,
-        summary: `${CONFIG.bannerSubtitle || CONFIG.bannerTitle} (${selectedServer.toUpperCase()})`,
-        description: CONFIG.bannerReleaseNote || 'Genshin Impact Event Wish banner launch.',
-        startISO: CONFIG.bannerTimesISO?.[selectedServer] || CONFIG.bannerTimesISO?.america,
-        durationMin: 60,
-        url: CONFIG.links.bannerTracker
-      }));
+      dlBanner.addEventListener('click', () => {
+        const startMs = getBannerTargetMs(selectedServer);
+        downloadIcs({
+          filename: `genshin-banner-${selectedServer}.ics`,
+          summary: `${CONFIG.bannerSubtitle || CONFIG.bannerTitle} (${selectedServer.toUpperCase()})`,
+          description: CONFIG.bannerReleaseNote || 'Genshin Impact Event Wish banner launch.',
+          startISO: Number.isFinite(startMs) ? new Date(startMs).toISOString() : (CONFIG.bannerTimesISO?.[selectedServer] || CONFIG.bannerTimesISO?.america),
+          durationMin: 60,
+          url: CONFIG.links.bannerTracker
+        });
+      });
     }
 
     const dlStream = $('download-ics-btn');

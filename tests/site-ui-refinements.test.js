@@ -178,6 +178,16 @@ test('the live Discord presence is centered and its username/badge row cannot sp
   }
 });
 
+test('Genshin countdowns honor an early server reopening and identify the active banners', () => {
+  assert.match(core, /function getBannerTargetMs\(/);
+  assert.match(core, /function hasActiveWishBanner\(/);
+  assert.match(core, /early\\s\+server\\s\+reopening/i);
+  assert.match(core, /const bannerLive = targetEnded && hasActiveWishBanner\(nowMs\)/);
+  assert.match(core, /el\.textContent = getLiveBannerLabel\(\)/);
+  assert.match(html, /id="banner-live-banner"[^>]*role="status"/);
+  assert.match(html, /maintenanceNote:\s*"[^"]*(?:early server reopening|ended early|servers are live)/i);
+});
+
 test('the Genshin-only navigation rail is removed while shared page tabs remain', () => {
   assert.doesNotMatch(html, /gi-subnav|subnav-hover-zone/);
   assert.doesNotMatch(core, /gi-subnav|subnav-hover-zone|setupMobileSubnavDrawer|setupSidebarScrollSpy/);
