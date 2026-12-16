@@ -4005,7 +4005,48 @@ html[data-page="dontoliver"] #dontoliver > .dt-wrap,
   overflow-wrap: anywhere;
 }
 
-/* Center the live Discord identity stack on phones instead of pinning its avatar to the left. */
+/* Center the live Discord avatar, identity, and activity as one vertical presence block. */
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__p-top {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava .discord-dialog__avatar {
+  width: 56px;
+  height: 56px;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-info {
+  flex: 0 1 auto;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row {
+  justify-content: center;
+  width: 100%;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__act-eyebrow {
+  justify-content: center;
+  text-align: center;
+}
+.discord-activity-dialog .discord-dialog__layout .discord-dialog__activity-title,
+.discord-activity-dialog .discord-dialog__layout .discord-dialog__activity-sub {
+  max-width: 100%;
+  margin-inline: auto;
+  text-align: center;
+}
+
+/* Keep the profile identity stacked and centered on the narrowest screens. */
 @media (max-width: 480px) {
   .discord-activity-dialog .discord-dialog__layout .gi-rpc__p-top {
     flex-direction: column;
