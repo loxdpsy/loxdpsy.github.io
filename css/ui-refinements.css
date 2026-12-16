@@ -4005,106 +4005,13 @@ html[data-page="dontoliver"] #dontoliver > .dt-wrap,
   overflow-wrap: anywhere;
 }
 
-/* Center the live Discord avatar, identity, and activity as one vertical presence block. */
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__p-top {
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava {
-  flex: 0 0 56px;
-  width: 56px;
-  height: 56px;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava .discord-dialog__avatar {
-  width: 56px;
-  height: 56px;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-info {
-  flex: 0 1 auto;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, max-content));
-  justify-content: center;
-  justify-items: center;
-  align-items: center;
-  gap: 6px 10px;
-  width: max-content;
-  max-width: 100%;
-  margin-inline: auto;
-  text-align: center;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row > * {
-  min-width: 0;
-  max-width: 100%;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row .gi-rpc__clan,
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row .gi-rpc__badges,
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row .gi-rpc__devices {
-  flex-wrap: wrap;
-  justify-content: center;
-  overflow-wrap: anywhere;
-}
-.discord-activity-dialog .discord-dialog__layout .gi-rpc__act-eyebrow {
-  justify-content: center;
-  text-align: center;
-}
-.discord-activity-dialog .discord-dialog__layout .discord-dialog__activity-title,
-.discord-activity-dialog .discord-dialog__layout .discord-dialog__activity-sub {
-  max-width: 100%;
-  margin-inline: auto;
-  text-align: center;
-}
-
-/* Keep the profile identity stacked and centered on the narrowest screens. */
-@media (max-width: 480px) {
-  .discord-activity-dialog .discord-dialog__layout .gi-rpc__p-top {
-    flex-direction: column;
-    align-items: center;
-    gap: 9px;
-    text-align: center;
-  }
-  .discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava {
-    flex: 0 0 54px;
-    width: 54px;
-    height: 54px;
-  }
-  .discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava .discord-dialog__avatar {
-    width: 54px;
-    height: 54px;
-  }
-  .discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-info {
-    flex: 0 1 auto;
-    align-items: center;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-  .discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row {
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-    row-gap: 7px;
-  }
-  .discord-activity-dialog .discord-dialog__layout .gi-rpc__act-eyebrow {
-    justify-content: center;
-    text-align: center;
-  }
-  .discord-activity-dialog .discord-dialog__layout .discord-dialog__activity-title,
-  .discord-activity-dialog .discord-dialog__layout .discord-dialog__activity-sub {
-    max-width: 100%;
-    margin-inline: auto;
-    text-align: center;
-  }
+/* Align only Discord's avatar decoration to the avatar frame at each breakpoint. */
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-ava .gi-rpc__dc-deco {
+  top: -10.4% !important;
+  left: -10.4% !important;
+  width: 120.8% !important;
+  height: 120.8% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain !important;
 }
