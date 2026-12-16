@@ -4032,8 +4032,27 @@ html[data-page="dontoliver"] #dontoliver > .dt-wrap,
   overflow-wrap: anywhere;
 }
 .discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
   justify-content: center;
-  width: 100%;
+  justify-items: center;
+  align-items: center;
+  gap: 6px 10px;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  text-align: center;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row .gi-rpc__clan,
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row .gi-rpc__badges,
+.discord-activity-dialog .discord-dialog__layout .gi-rpc__dc-row .gi-rpc__devices {
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow-wrap: anywhere;
 }
 .discord-activity-dialog .discord-dialog__layout .gi-rpc__act-eyebrow {
   justify-content: center;

@@ -160,20 +160,21 @@ test('global Discord dialog restores the former profile details beside the live 
   assert.match(refinements, /\.discord-activity-dialog \.discord-dialog__topbar \.discord-dialog__eyebrow\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
 
-test('the live Discord avatar, identity, and activity form a centered block at all widths', () => {
+test('the live Discord presence is centered and its username/badge row cannot spill out', () => {
   const marker = '/* Center the live Discord avatar, identity, and activity as one vertical presence block. */';
   const centeredPresence = refinements.slice(refinements.lastIndexOf(marker));
   assert.notEqual(refinements.lastIndexOf(marker), -1, 'centered presence styles should exist');
   for (const rule of [
     '.gi-rpc__p-top {', 'flex-direction: column;', 'justify-content: center;', 'align-items: center;',
     '.gi-rpc__dc-ava {', 'width: 56px;', '.gi-rpc__dc-info {', 'width: 100%;', 'text-align: center;',
-    '.gi-rpc__dc-row {', 'justify-content: center;',
+    '.gi-rpc__dc-row {', 'display: grid;', 'grid-template-columns: repeat(2, minmax(0, max-content));',
+    'width: max-content;', 'max-width: 100%;', 'margin-inline: auto;',
     '.discord-dialog__activity-title,', '.discord-dialog__activity-sub {',
     '/* Keep the profile identity stacked and centered on the narrowest screens. */',
-    '@media (max-width: 480px)', 'width: 54px;', 'css/ui-refinements.css?v=130'
+    '@media (max-width: 480px)', 'width: 54px;', 'css/ui-refinements.css?v=131'
   ]) {
     const source = rule.startsWith('css/') ? html : centeredPresence;
-    assert.ok(source.includes(rule), `expected centered presence rule: ${rule}`);
+    assert.ok(source.includes(rule), `expected centered overflow-safe presence rule: ${rule}`);
   }
 });
 
@@ -340,7 +341,7 @@ test('shared reading colors, footer controls, and Etherealmber labels stay acces
   assert.ok(refinements.includes('footer.footer .footer__legal-btn {'));
   assert.ok(refinements.includes('footer.footer .footer__service-pill {\n  min-height: 32px;'));
   assert.match(html, /atlas-bento\.css\?v=97["']/);
-  assert.match(html, /ui-refinements\.css\?v=130["']/);
+  assert.match(html, /ui-refinements\.css\?v=131["']/);
   assert.ok(refinements.includes('min-height: 44px;\n    text-align: center;'));
   assert.match(palettes['Don Garage'], /color-scheme:\s*light;/);
   assert.match(palettes['Don Studio'], /color-scheme:\s*dark;/);
@@ -488,7 +489,7 @@ test('Discord topbar hover feedback keeps its pointer hitbox stationary', () => 
   assert.doesNotMatch(baseRule[1], /transition:[^;]*\btransform\b/i);
   assert.match(hoverRule[1], /transform:\s*none !important;/);
   assert.doesNotMatch(hoverRule[1], /translate|scale|rotate/i);
-  assert.ok(html.includes('css/ui-refinements.css?v=130'), 'the clipping fix must bypass cached stylesheets');
+  assert.ok(html.includes('css/ui-refinements.css?v=131'), 'the clipping fix must bypass cached stylesheets');
 });
 
 test('hovering or focusing Discord preserves the minimized header and stable activity hit area', () => {
