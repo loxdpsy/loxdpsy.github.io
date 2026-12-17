@@ -43,6 +43,73 @@ test('banner parser extracts a version and release date from optional Version wo
   assert.equal(parseHumanDateToISO('December 16, 2026 at 13:00 PM UTC', now), '');
 });
 
+test('Gengamer GMT+8 banner, livestream, and maintenance schedules normalize to UTC', async () => {
+  const {
+    isValidBannerData,
+    isValidLivestreamDate,
+    isValidMaintenanceData,
+    buildMaintenanceBlock,
+    parseGengamerBannerHtml,
+    parseGengamerHtml,
+    parseGengamerMaintenanceHtml,
+    parseHumanDateToISO
+  } = await syncModule;
+  const now = new Date('2026-12-16T00:00:00Z');
+
+  assert.equal(parseHumanDateToISO('January 15, 2027 at 8:00 PM GMT+8', now), '2027-01-15T12:00:00Z');
+  assert.equal(parseHumanDateToISO('January 27, 2027 at 6:00 AM GMT+8', now), '2027-01-26T22:00:00Z');
+  assert.equal(parseHumanDateToISO('January 27, 2027 at 6:00 AM GMT+15', now), '');
+
+  const banner = parseGengamerBannerHtml(`
+    <h1>Genshin Impact 7.3 Banner Countdown</h1>
+    <h2>Nicole and Varka Banner Countdown</h2>
+    <p>Asia Release Date &amp; Time: Tuesday, January 5, 2027 at 6:00 PM GMT+8</p>
+    <p>Europe Release Date &amp; Time: Wednesday, January 6, 2027 at 1:00 AM GMT+8</p>
+    <p>America Release Date &amp; Time: Wednesday, January 6, 2027 at 7:00 AM GMT+8</p>
+  `, now);
+  assert.equal(banner.bannerSubtitle, 'Nicole and Varka');
+  assert.match(banner.bannerReleaseNote, /Community estimate.*awaiting official HoYoverse confirmation/i);
+  assert.deepEqual(banner.bannerTimesISO, {
+    asia: '2027-01-05T10:00:00Z',
+    europe: '2027-01-05T17:00:00Z',
+    america: '2027-01-05T23:00:00Z'
+  });
+  assert.equal(isValidBannerData(banner, now), true);
+
+  const maintenance = parseGengamerMaintenanceHtml(`
+    <h1>Genshin Impact 7.4 Maintenance Countdown</h1>
+    <p>Start Date &amp; Time: Wednesday, January 27, 2027 at 6:00 AM GMT+8</p>
+    <p>Maintenance Rewards: Primogems x300</p>
+  `, now);
+  assert.equal(maintenance.maintenanceStartISO, '2027-01-26T22:00:00Z');
+  assert.equal(maintenance.maintenanceEndISO, '');
+  assert.equal(maintenance.maintenanceDurationMin, 0);
+  assert.match(maintenance.maintenanceNote, /end time is unpublished.*no duration is assumed/i);
+  assert.equal(isValidMaintenanceData(maintenance, now), true);
+  const maintenanceBlock = buildMaintenanceBlock(maintenance);
+  assert.match(maintenanceBlock, /maintenanceEndISO:\s+""/);
+  assert.match(maintenanceBlock, /maintenanceDurationMin:\s+0/);
+
+  const withListedEnd = parseGengamerMaintenanceHtml(`
+    <h1>Genshin Impact 7.4 Maintenance Countdown</h1>
+    <p>Start Date &amp; Time: Wednesday, January 27, 2027 at 6:00 AM GMT+8</p>
+    <p>End Date &amp; Time: Wednesday, January 27, 2027 at 11:00 AM GMT+8</p>
+  `, now);
+  assert.equal(withListedEnd.maintenanceEndISO, '2027-01-27T03:00:00Z');
+  assert.equal(withListedEnd.maintenanceDurationMin, 300);
+  assert.match(withListedEnd.maintenanceNote, /community estimates.*awaiting official HoYoverse confirmation/i);
+  assert.equal(isValidMaintenanceData(withListedEnd, now), true);
+
+  const livestream = parseGengamerHtml(`
+    <h1>Genshin Impact 7.4 Livestream Date, Countdown, and Codes</h1>
+    <p>Release Date &amp; Time: Friday, January 15, 2027 at 8:00 PM GMT+8</p>
+  `, now);
+  assert.equal(livestream.livestreamLabel, 'Genshin Impact 7.4 Special Program Livestream');
+  assert.equal(livestream.livestreamISO, '2027-01-15T12:00:00Z');
+  assert.match(livestream.livestreamNote, /Gengamer.*official HoYoverse confirmation/i);
+  assert.equal(isValidLivestreamDate(livestream, now), true);
+});
+
 test('early server reopening clears stale maintenance and banner countdowns without sync reverting it', async () => {
   const {
     applyEarlyReopenToMaintenance,
@@ -322,15 +389,16 @@ test('Enka GitHub Contents fallback keeps its source branch and decodes wrapped 
 test('version metadata updates require explicit authoritative confirmation', async () => {
   const { syncVersionMetadata } = await syncModule;
   const html = `const CONFIG = {
-  currentVersion: '7.2',
-  currentVersionName: 'Version 7.2',
-  currentVersionDate: '2026-11-04',
+  currentVersion: '7.3',
+  currentVersionName: 'Version 7.3',
+  currentVersionDate: '2026-12-16',
   currentVersionNotes: [],
-  nextVersion: '7.3',
-  nextVersionName: 'Version 7.3 — The World She Loves',
-  nextVersionDate: '2026-12-16',
+  nextVersion: '7.4',
+  nextVersionName: 'Version 7.4 — Details pending',
+  nextVersionDate: '2027-01-27',
+  nextVersionDateStatus: 'expected',
   nextVersionNotes: [
-    'Existing confirmed notes'
+    'Estimated livestream and maintenance dates; awaiting official confirmation'
   ],
   /* ENKA:START */
 `;
@@ -349,7 +417,9 @@ test('version metadata updates require explicit authoritative confirmation', asy
   assert.equal(trusted.updated, true);
   assert.match(trusted.html, /nextVersion: "7\.4"/);
   assert.match(trusted.html, /nextVersionDate: "2027-01-27"/);
-  assert.match(trusted.html, /nextVersionNotes: \[\]/);
+  assert.match(trusted.html, /nextVersionDateStatus: "confirmed"/);
+  assert.match(trusted.html, /nextVersionNotes: \[/);
+  assert.match(trusted.html, /Estimated livestream and maintenance dates; awaiting official confirmation/);
 });
 
 test('generated countdown and event cards use current config and synced event data', async () => {
@@ -359,11 +429,23 @@ test('generated countdown and event cards use current config and synced event da
     name: 'Event Wish: Aurora Banner', start: '2026-12-05', end: '2026-12-15', category: 'wish', reward: '5★ Wishes'
   }];
   const calendar = buildEventCalendarSvg(events, now, { version: '7.4', source: 'HoYoLAB Global' });
-  const resetBoard = buildResetsBannersSvg(events, now, { currentVersion: '7.2', nextVersion: '7.3' });
+  const resetBoard = buildResetsBannersSvg(events, now, { currentVersion: '7.3', nextVersion: '7.4' });
   const countdownBoard = buildCountdownsBoardSvg({
-    currentVersion: '7.2', nextVersion: '7.4', nextVersionName: 'Version 7.4 — New chapter', nextVersionDate: '2027-01-27',
-    banner: { bannerSubtitle: 'Aurora Banner', bannerTimesISO: { america: '2026-12-05T00:00:00Z', europe: '2026-12-05T00:00:00Z', asia: '2026-12-05T00:00:00Z' } },
-    maintenance: {}, livestream: {}
+    currentVersion: '7.3', nextVersion: '7.4', nextVersionName: 'Version 7.4 — Details pending', nextVersionDate: '2027-01-27', nextVersionDateStatus: 'expected',
+    banner: {
+      bannerTitle: 'Genshin Impact 7.3 Banner Countdown', bannerVersion: '7.3', bannerSubtitle: 'Nicole and Varka',
+      bannerReleaseNote: 'Community estimate from Gengamer; awaiting official HoYoverse confirmation.',
+      bannerTimesISO: { america: '2027-01-05T23:00:00Z', europe: '2027-01-05T17:00:00Z', asia: '2027-01-05T10:00:00Z' }
+    },
+    maintenance: {
+      maintenanceTitle: 'Genshin Impact 7.4 Maintenance Countdown', maintenanceStartISO: '2027-01-26T22:00:00Z',
+      maintenanceEndISO: '', maintenanceDurationMin: 0, maintenanceRewards: 'Primogems ×300',
+      maintenanceNote: 'Estimated start; HoYoverse confirmation pending. End time unpublished.'
+    },
+    livestream: {
+      livestreamLabel: 'Genshin Impact 7.4 Special Program Livestream', livestreamISO: '2027-01-15T12:00:00Z',
+      livestreamDurationMin: 90, livestreamNote: 'Date listed by Gengamer; awaiting official HoYoverse confirmation.'
+    }
   }, now);
 
   assert.match(calendar, /VERSION 7\.4 EVENT CALENDAR/);
@@ -371,9 +453,45 @@ test('generated countdown and event cards use current config and synced event da
   assert.match(calendar, /Aurora Banner/);
   assert.match(resetBoard, /Aurora Banner/);
   assert.match(resetBoard, /12\/05/);
-  assert.match(countdownBoard, /v7\.2 → v7\.4/);
+  assert.match(countdownBoard, /v7\.3 → v7\.4/);
+  assert.match(countdownBoard, /EVENT WISH BANNER[\s\S]*?>EXPECTED<\/text>[\s\S]*?Community estimate/);
+  assert.match(countdownBoard, /Next: Expected Jan 27/);
+  assert.match(countdownBoard, /End time TBA/);
+  assert.match(countdownBoard, /Date unconfirmed/);
+  assert.match(countdownBoard, /Gengamer community timing estimates await official HoYoverse confirmation/);
+  assert.doesNotMatch(countdownBoard, /5h/);
   assert.match(countdownBoard, /Genshin Impact Version 7\.4 Countdowns Board/);
-  assert.doesNotMatch(countdownBoard, /Anastasya|Zibai|Varka/);
+  assert.doesNotMatch(countdownBoard, /Anastasya|Zibai/);
+
+  const afterWindowResetsBoard = buildResetsBannersSvg([
+    { name: 'Phase 2: Varka & Nicole', start: '2027-01-05', end: '2027-01-26', category: 'wish', reward: '5★ Wishes', desc: 'Confirmed reruns of Varka and Nicole. Exact times pending notice.' }
+  ], new Date('2027-01-10T00:00:00Z'), { currentVersion: '7.3', nextVersion: '7.4' });
+  assert.match(afterWindowResetsBoard, /EXPECTED/);
+  assert.match(afterWindowResetsBoard, /EXPECTED · V7\.3 · 01\/05–01\/26/);
+  assert.match(afterWindowResetsBoard, /Community estimate · awaiting official notice/);
+  assert.doesNotMatch(afterWindowResetsBoard, />LIVE NOW</);
+
+  const afterWindowBoard = buildCountdownsBoardSvg({
+    currentVersion: '7.3', nextVersion: '7.4', nextVersionDate: '2027-01-27', nextVersionDateStatus: 'expected',
+    banner: {
+      bannerSubtitle: 'Nicole and Varka', bannerVersion: '7.3',
+      bannerReleaseNote: 'Community estimate from Gengamer; awaiting official HoYoverse confirmation.',
+      bannerTimesISO: { america: '2027-01-05T23:00:00Z', europe: '2027-01-05T17:00:00Z', asia: '2027-01-05T10:00:00Z' }
+    },
+    maintenance: {
+      maintenanceTitle: 'Genshin Impact 7.4 Maintenance Countdown', maintenanceStartISO: '2027-01-26T22:00:00Z',
+      maintenanceEndISO: '', maintenanceDurationMin: 0,
+      maintenanceNote: 'Estimated start from Gengamer; no official maintenance confirmation.'
+    },
+    livestream: {
+      livestreamLabel: 'Genshin Impact 7.4 Special Program Livestream', livestreamISO: '2027-01-15T12:00:00Z',
+      livestreamDurationMin: 90, livestreamNote: 'Date listed by Gengamer; awaiting official HoYoverse confirmation.'
+    }
+  }, new Date('2027-01-27T04:00:00Z'));
+  assert.match(afterWindowBoard, /Awaiting official notice/);
+  assert.match(afterWindowBoard, /Expected start passed/);
+  assert.match(afterWindowBoard, /Awaiting confirmation/);
+  assert.doesNotMatch(afterWindowBoard, />LIVE NOW<|>IN MAINT<|>ENDED</);
 });
 
 test('sync CLI exposes independent Enka and events skip switches', async () => {

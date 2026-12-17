@@ -286,13 +286,17 @@
     return el;
   }
 
-  function downloadIcs({ filename, summary, description, startISO, durationMin, url }) {
+  function downloadIcs({ filename, summary, description, startISO, endISO, durationMin, url }) {
     const startMs = Date.parse(startISO);
     if (!Number.isFinite(startMs)) {
       showToast('No scheduled timestamp available yet.');
       return;
     }
-    const endMs = startMs + (Number(durationMin) || 60) * 60000;
+    const explicitEndMs = Date.parse(endISO || '');
+    const duration = Number(durationMin);
+    const endMs = Number.isFinite(explicitEndMs) && explicitEndMs > startMs
+      ? explicitEndMs
+      : Number.isFinite(duration) && duration > 0 ? startMs + duration * 60000 : NaN;
     const toIcs = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
     const esc = (s) => String(s || '').replace(/[\\,;]/g, '\\$&').replace(/\r?\n/g, '\\n');
     const ics = [
@@ -303,7 +307,7 @@
       `UID:${filename}-${startMs}@loxdpsy.github.io`,
       `DTSTAMP:${toIcs(Date.now())}`,
       `DTSTART:${toIcs(startMs)}`,
-      `DTEND:${toIcs(endMs)}`,
+      Number.isFinite(endMs) && endMs > startMs ? `DTEND:${toIcs(endMs)}` : '',
       `SUMMARY:${esc(summary)}`,
       `DESCRIPTION:${esc(description)}`,
       url ? `URL:${url}` : '',
@@ -1148,12 +1152,20 @@
     }
 
     if ($('ver-next-num')) $('ver-next-num').textContent = `v${CONFIG.nextVersion}`;
-    if ($('ver-next-date')) $('ver-next-date').textContent = `Scheduled ${fmtShortDate(CONFIG.nextVersionDate)}`;
+    if ($('ver-next-date')) {
+      const dateStatus = String(CONFIG.nextVersionDateStatus || '').toLowerCase();
+      const datePrefix = dateStatus === 'expected' ? 'Expected' : dateStatus === 'unannounced' ? 'TBA' : 'Scheduled';
+      $('ver-next-date').textContent = CONFIG.nextVersionDate ? `${datePrefix} ${fmtShortDate(CONFIG.nextVersionDate)}` : datePrefix;
+    }
     if ($('ver-next-name')) $('ver-next-name').textContent = CONFIG.nextVersionName;
     const nextMs = Date.parse(CONFIG.nextVersionDate + 'T00:00:00Z');
     if ($('ver-next-rel') && Number.isFinite(nextMs)) {
       const diff = nextMs - nowMs;
-      $('ver-next-rel').textContent = diff > 0 ? `In ${Math.ceil(diff / 86400000)} days` : 'Available now';
+      const days = Math.ceil(diff / 86400000);
+      const isExpected = String(CONFIG.nextVersionDateStatus || '').toLowerCase() === 'expected';
+      $('ver-next-rel').textContent = diff > 0
+        ? `${isExpected ? 'Expected in about ' : 'In '}${days} days`
+        : isExpected ? 'Expected release date reached; awaiting confirmation' : 'Available now';
     }
     const nn = $('ver-next-notes');
     if (nn) {
@@ -1175,8 +1187,16 @@
     if (!card) return;
     const nowMs = Date.now();
     const startMs = Date.parse(CONFIG.maintenanceStartISO || '');
-    const durMin = Number(CONFIG.maintenanceDurationMin) || 300;
-    const endMs = CONFIG.maintenanceEndISO ? Date.parse(CONFIG.maintenanceEndISO) : (startMs + durMin * 60000);
+    const configuredEndMs = Date.parse(CONFIG.maintenanceEndISO || '');
+    const configuredDurationMin = Number(CONFIG.maintenanceDurationMin);
+    const hasConfiguredDuration = Number.isFinite(configuredDurationMin) && configuredDurationMin >= 60 && configuredDurationMin <= 720;
+    const endMs = Number.isFinite(configuredEndMs) && configuredEndMs > startMs
+      ? configuredEndMs
+      : hasConfiguredDuration ? startMs + configuredDurationMin * 60000 : NaN;
+    const hasEnd = Number.isFinite(endMs) && endMs > startMs;
+    const durMin = hasEnd ? (endMs - startMs) / 60000 : 0;
+    const maintenanceNote = String(CONFIG.maintenanceNote || '');
+    const startUnconfirmed = /estimated start|community estimate|start[^.]{0,50}(?:unconfirmed|not confirmed)/i.test(maintenanceNote);
 
     if ($('maint-title')) $('maint-title').textContent = CONFIG.maintenanceTitle || 'Genshin Impact Maintenance';
     if ($('maint-subtitle')) {
@@ -1197,11 +1217,14 @@
     }
 
     if ($('maint-when')) $('maint-when').textContent = `Starts ${fmtLocalDateTime(CONFIG.maintenanceStartISO)}`;
-    if ($('maint-utc')) $('maint-utc').textContent = `${fmtUtcDateTime(CONFIG.maintenanceStartISO)} → ${fmtUtcDateTime(new Date(endMs).toISOString())} (${+(durMin / 60).toFixed(1)}h)`;
+    if ($('maint-utc')) $('maint-utc').textContent = hasEnd
+      ? `${fmtUtcDateTime(CONFIG.maintenanceStartISO)} → ${fmtUtcDateTime(new Date(endMs).toISOString())} (${+(durMin / 60).toFixed(1)}h)`
+      : `${fmtUtcDateTime(CONFIG.maintenanceStartISO)} · End time not confirmed`;
 
     if (nowMs < startMs) {
       card.classList.remove('is-live', 'is-ended');
-      if ($('maint-status-text')) $('maint-status-text').textContent = 'Upcoming Maintenance';
+      const unconfirmed = startUnconfirmed || /unconfirmed|unofficial|not confirmed|estimate|expected|awaiting official|confirmation pending|community/i.test(maintenanceNote);
+      if ($('maint-status-text')) $('maint-status-text').textContent = unconfirmed ? 'Estimated Maintenance' : 'Upcoming Maintenance';
       const diff = startMs - nowMs;
       const secs = Math.floor(diff / 1000);
       if ($('mcd-days')) $('mcd-days').textContent = pad2(secs / 86400);
@@ -1209,7 +1232,16 @@
       if ($('mcd-mins')) $('mcd-mins').textContent = pad2((secs % 3600) / 60);
       if ($('mcd-secs')) $('mcd-secs').textContent = pad2(secs % 60);
       if ($('meta-maint')) $('meta-maint').textContent = `In ${fmtCompactDelta(diff)}`;
-    } else if (nowMs < endMs) {
+    } else if (startUnconfirmed) {
+      card.classList.remove('is-live', 'is-ended');
+      if ($('maint-status-text')) $('maint-status-text').textContent = 'Awaiting Confirmation';
+      if ($('maint-live-text')) $('maint-live-text').textContent = 'The community-estimated start has passed; official maintenance status and reopening time are unconfirmed.';
+      for (const id of ['mcd-days', 'mcd-hours', 'mcd-mins', 'mcd-secs']) {
+        if ($(id)) $(id).textContent = '—';
+      }
+      if ($('maint-progress')) $('maint-progress').hidden = true;
+      if ($('meta-maint')) $('meta-maint').textContent = 'Awaiting Confirmation';
+    } else if (hasEnd && nowMs < endMs) {
       card.classList.add('is-live');
       card.classList.remove('is-ended');
       if ($('maint-status-text')) $('maint-status-text').textContent = 'In Maintenance';
@@ -1222,7 +1254,19 @@
       const pctDone = Math.max(0, Math.min(100, Math.round(((nowMs - startMs) / (endMs - startMs)) * 100)));
       if ($('maint-progress-pct')) $('maint-progress-pct').textContent = pctDone + '%';
       if ($('maint-progress-fill')) $('maint-progress-fill').style.width = pctDone + '%';
+      if ($('maint-progress')) $('maint-progress').hidden = false;
+      if ($('maint-live-text')) $('maint-live-text').textContent = 'Servers undergoing scheduled maintenance — counting down to the published reopening time.';
       if ($('meta-maint')) $('meta-maint').textContent = `Live · ${fmtCompactDelta(rem)} left`;
+    } else if (!hasEnd) {
+      card.classList.add('is-live');
+      card.classList.remove('is-ended');
+      if ($('maint-status-text')) $('maint-status-text').textContent = 'In Maintenance · End TBD';
+      if ($('maint-live-text')) $('maint-live-text').textContent = 'Maintenance is underway; official reopening time is not confirmed.';
+      for (const id of ['mcd-days', 'mcd-hours', 'mcd-mins', 'mcd-secs']) {
+        if ($(id)) $(id).textContent = '—';
+      }
+      if ($('maint-progress')) $('maint-progress').hidden = true;
+      if ($('meta-maint')) $('meta-maint').textContent = 'Live · End TBD';
     } else {
       card.classList.remove('is-live');
       card.classList.add('is-ended');
@@ -1285,6 +1329,7 @@
     const nowMs = Date.now();
     const targetMs = getBannerTargetMs(selectedServer);
     const targetIso = Number.isFinite(targetMs) ? new Date(targetMs).toISOString() : '';
+    const scheduleUnconfirmed = /unconfirmed|unofficial|estimate|expected|awaiting official|community/i.test(String(CONFIG.bannerReleaseNote || ''));
 
     if ($('banner-title')) $('banner-title').textContent = CONFIG.bannerTitle || 'Event Wish Banner Countdown';
     if ($('banner-subtitle')) $('banner-subtitle').textContent = CONFIG.bannerSubtitle || '';
@@ -1292,36 +1337,44 @@
     const serverEntries = ['america', 'europe', 'asia'].map((key) => getBannerTargetMs(key)).filter(Number.isFinite);
     const allEnded = !serverEntries.length || serverEntries.every((ms) => ms <= nowMs);
     const targetEnded = !Number.isFinite(targetMs) || targetMs <= nowMs;
-    const bannerLive = targetEnded && hasActiveWishBanner(nowMs);
-    card.classList.toggle('is-all-ended', allEnded);
+    const bannerLive = targetEnded && !scheduleUnconfirmed && hasActiveWishBanner(nowMs);
+    const awaitingConfirmation = targetEnded && scheduleUnconfirmed && !bannerLive;
+    card.classList.toggle('is-all-ended', allEnded && !awaitingConfirmation);
     card.classList.toggle('is-live', bannerLive);
-    card.classList.toggle('is-ended', targetEnded && !bannerLive);
+    card.classList.toggle('is-ended', targetEnded && !bannerLive && !awaitingConfirmation);
 
     const uniqueTimes = new Set(serverEntries.map((ms) => String(ms)));
     if ($('banner-server-note')) {
-      $('banner-server-note').textContent = uniqueTimes.size <= 1
+      const regionNote = uniqueTimes.size <= 1
         ? 'Simultaneous global launch across America, Europe, and Asia.'
         : 'Staggered release times by server region.';
+      $('banner-server-note').textContent = scheduleUnconfirmed
+        ? `Community estimate; official Phase II notice pending. ${regionNote}`
+        : regionNote;
     }
 
     if (targetEnded) {
-      if ($('banner-status-text')) $('banner-status-text').textContent = bannerLive ? 'Live Now' : 'Ended';
+      if ($('banner-status-text')) $('banner-status-text').textContent = bannerLive ? 'Live Now' : awaitingConfirmation ? 'Awaiting Confirmation' : 'Ended';
       if ($('banner-when')) $('banner-when').textContent = Number.isFinite(targetMs)
-        ? `${bannerLive ? 'Live since' : 'Released'} ${fmtLocalDateTime(targetIso)}` : 'TBA';
-      if ($('banner-utc')) $('banner-utc').textContent = Number.isFinite(targetMs) ? fmtUtcDateTime(targetIso) : '';
+        ? `${bannerLive ? 'Live since' : awaitingConfirmation ? 'Expected around' : 'Released'} ${fmtLocalDateTime(targetIso)}` : 'TBA';
+      if ($('banner-utc')) $('banner-utc').textContent = Number.isFinite(targetMs)
+        ? `${fmtUtcDateTime(targetIso)}${awaitingConfirmation ? ' · community estimate; official Phase II notice pending' : ''}`
+        : awaitingConfirmation ? 'Community estimate; official Phase II notice pending.' : '';
       if (bannerLive) {
         const liveText = $('banner-live-text');
         if (liveText) liveText.textContent = getLiveBannerNotice(allEnded);
+      } else if (awaitingConfirmation && $('banner-server-note')) {
+        $('banner-server-note').textContent = 'The community-estimated release time has passed; the official Phase II schedule is still pending.';
       } else if ($('banner-ended-text')) {
         $('banner-ended-text').textContent = allEnded
           ? 'This banner countdown has ended across all servers. Next banner updates automatically on sync.'
           : `Countdown ended on ${selectedServer.toUpperCase()}. Switch server tab for active regions.`;
       }
       for (const id of ['bcd-days', 'bcd-hours', 'bcd-mins', 'bcd-secs']) {
-        if ($(id)) $(id).textContent = '00';
+        if ($(id)) $(id).textContent = awaitingConfirmation ? '—' : '00';
       }
     } else {
-      if ($('banner-status-text')) $('banner-status-text').textContent = 'Upcoming Banner';
+      if ($('banner-status-text')) $('banner-status-text').textContent = scheduleUnconfirmed ? 'Expected Banner' : 'Upcoming Banner';
       if ($('banner-when')) $('banner-when').textContent = fmtLocalDateTime(targetIso);
       if ($('banner-utc')) $('banner-utc').textContent = fmtUtcDateTime(targetIso);
       const secs = Math.floor((targetMs - nowMs) / 1000);
@@ -1338,19 +1391,30 @@
     const nowMs = Date.now();
     const startMs = Date.parse(CONFIG.livestreamISO || '');
     const durMs = (Number(CONFIG.livestreamDurationMin) || 90) * 60000;
+    const scheduleNote = String(CONFIG.livestreamNote || '').trim();
+    const scheduleUnconfirmed = /unconfirmed|unofficial|estimate|expected|awaiting official|confirmation pending/i.test(scheduleNote);
 
     if ($('stream-title')) $('stream-title').textContent = CONFIG.livestreamLabel || 'Special Program Livestream';
     if ($('stream-when')) $('stream-when').textContent = Number.isFinite(startMs) ? fmtLocalDateTime(CONFIG.livestreamISO) : 'TBA';
-    if ($('stream-utc')) $('stream-utc').textContent = Number.isFinite(startMs) ? fmtUtcDateTime(CONFIG.livestreamISO) : '';
+    if ($('stream-utc')) $('stream-utc').textContent = Number.isFinite(startMs)
+      ? `${fmtUtcDateTime(CONFIG.livestreamISO)}${scheduleNote ? ` · ${scheduleNote}` : ''}`
+      : scheduleNote;
 
     if (Number.isFinite(startMs) && startMs > nowMs) {
       card.classList.remove('is-live', 'is-ended');
-      if ($('stream-status-text')) $('stream-status-text').textContent = 'Upcoming Broadcast';
+      if ($('stream-status-text')) $('stream-status-text').textContent = scheduleUnconfirmed ? 'Expected · Unconfirmed' : 'Upcoming Broadcast';
       const secs = Math.floor((startMs - nowMs) / 1000);
       if ($('cd-days')) $('cd-days').textContent = pad2(secs / 86400);
       if ($('cd-hours')) $('cd-hours').textContent = pad2((secs % 86400) / 3600);
       if ($('cd-mins')) $('cd-mins').textContent = pad2((secs % 3600) / 60);
       if ($('cd-secs')) $('cd-secs').textContent = pad2(secs % 60);
+    } else if (Number.isFinite(startMs) && scheduleUnconfirmed) {
+      card.classList.remove('is-live', 'is-ended');
+      if ($('stream-status-text')) $('stream-status-text').textContent = 'Awaiting Confirmation';
+      if ($('stream-ended-text')) $('stream-ended-text').textContent = 'The community-estimated broadcast time has passed; awaiting an official HoYoverse schedule.';
+      for (const id of ['cd-days', 'cd-hours', 'cd-mins', 'cd-secs']) {
+        if ($(id)) $(id).textContent = '—';
+      }
     } else if (Number.isFinite(startMs) && nowMs - startMs < durMs) {
       card.classList.add('is-live');
       card.classList.remove('is-ended');
@@ -1376,23 +1440,63 @@
     const el = $('meta-stream');
     if (!el) return;
     const nowMs = Date.now();
-    const candidates = [];
+    const upcoming = [];
+    const active = [];
+    const versionLabel = (title, fallback) => getVersionFromCountdownTitle(title) || fallback || '';
+    const addUpcoming = (label, targetMs, unconfirmed = false) => {
+      if (!Number.isFinite(targetMs) || targetMs <= nowMs) return;
+      upcoming.push({ targetMs, text: `${label}${unconfirmed ? ' (estimate)' : ''}: ${fmtCompactDelta(targetMs - nowMs)}` });
+    };
+
     const lsMs = Date.parse(CONFIG.livestreamISO || '');
     const lsDur = (Number(CONFIG.livestreamDurationMin) || 90) * 60000;
-    if (Number.isFinite(lsMs) && lsMs > nowMs) candidates.push({ label: 'Stream', ms: lsMs - nowMs });
-    else if (Number.isFinite(lsMs) && nowMs - lsMs < lsDur) { el.textContent = 'Stream Live'; return; }
+    const lsVersion = versionLabel(CONFIG.livestreamLabel, CONFIG.nextVersion || CONFIG.currentVersion);
+    const lsLabel = `v${lsVersion} Special Program`;
+    const lsUnconfirmed = /unconfirmed|unofficial|estimate|expected|awaiting official|confirmation pending/i.test(String(CONFIG.livestreamNote || ''));
+    if (Number.isFinite(lsMs) && lsMs > nowMs) addUpcoming(lsLabel, lsMs, lsUnconfirmed);
+    else if (Number.isFinite(lsMs) && nowMs >= lsMs && lsUnconfirmed) {
+      active.push(`${lsLabel} estimate passed · awaiting confirmation`);
+    } else if (Number.isFinite(lsMs) && nowMs >= lsMs && nowMs - lsMs < lsDur) {
+      active.push(`${lsLabel} live`);
+    }
 
     const bMs = getBannerTargetMs(selectedServer);
-    if (Number.isFinite(bMs) && bMs > nowMs) candidates.push({ label: `${getVersionFromCountdownTitle(CONFIG.bannerTitle) || 'Event'} Banner`, ms: bMs - nowMs });
-
-    candidates.sort((a, b) => a.ms - b.ms);
-    if (candidates.length) {
-      el.textContent = `${fmtCompactDelta(candidates[0].ms)} (${candidates[0].label})`;
-    } else if (Number.isFinite(bMs) && bMs <= nowMs && hasActiveWishBanner(nowMs)) {
-      el.textContent = getLiveBannerLabel();
-    } else {
-      el.textContent = 'Ended';
+    const bannerVersion = versionLabel(CONFIG.bannerTitle, CONFIG.currentVersion);
+    const bannerNames = String(CONFIG.bannerSubtitle || '').trim();
+    const bannerLabel = `v${bannerVersion} Banners${bannerNames ? ` (${bannerNames})` : ''}`;
+    const bannerUnconfirmed = /unconfirmed|unofficial|estimate|expected|awaiting official|community/i.test(String(CONFIG.bannerReleaseNote || ''));
+    if (Number.isFinite(bMs) && bMs > nowMs) addUpcoming(bannerLabel, bMs, bannerUnconfirmed);
+    else if (Number.isFinite(bMs) && bMs <= nowMs) {
+      if (bannerUnconfirmed) active.push(`v${bannerVersion} Banner estimate passed · awaiting confirmation`);
+      else if (hasActiveWishBanner(nowMs)) active.push(`v${bannerVersion} Banners live`);
     }
+
+    const maintenanceMs = Date.parse(CONFIG.maintenanceStartISO || '');
+    const maintenanceEndMs = Date.parse(CONFIG.maintenanceEndISO || '');
+    const maintenanceVersion = versionLabel(CONFIG.maintenanceTitle, CONFIG.nextVersion || CONFIG.currentVersion);
+    const maintenanceLabel = `v${maintenanceVersion} Maintenance`;
+    const maintenanceNote = String(CONFIG.maintenanceNote || '');
+    const maintenanceStartUnconfirmed = /estimated start|community estimate|start[^.]{0,50}(?:unconfirmed|not confirmed)/i.test(maintenanceNote);
+    if (Number.isFinite(maintenanceMs) && maintenanceMs > nowMs) addUpcoming(maintenanceLabel, maintenanceMs, maintenanceStartUnconfirmed);
+    else if (Number.isFinite(maintenanceMs) && maintenanceMs <= nowMs && maintenanceStartUnconfirmed) {
+      active.push(`${maintenanceLabel} estimate passed · awaiting confirmation`);
+    } else if (Number.isFinite(maintenanceMs) && maintenanceMs <= nowMs
+      && (!Number.isFinite(maintenanceEndMs) || nowMs < maintenanceEndMs)) {
+      active.push(`${maintenanceLabel} in progress${Number.isFinite(maintenanceEndMs) ? '' : ' · end TBD'}`);
+    }
+
+    const nextVersionMs = Date.parse(`${String(CONFIG.nextVersionDate || '')}T00:00:00Z`);
+    const hasMaintenanceCountdown = upcoming.some((item) => item.text.includes(maintenanceLabel))
+      || active.some((item) => item.includes(maintenanceLabel));
+    if (!hasMaintenanceCountdown && CONFIG.nextVersion && CONFIG.nextVersion !== 'TBA') {
+      addUpcoming(`v${CONFIG.nextVersion} Update`, nextVersionMs, String(CONFIG.nextVersionDateStatus || '').toLowerCase() === 'expected');
+    }
+
+    upcoming.sort((a, b) => a.targetMs - b.targetMs);
+    const parts = [...active, ...upcoming.slice(0, 3).map((item) => item.text)];
+    const summary = parts.length ? parts.join(' · ') : 'No upcoming countdowns';
+    el.textContent = summary;
+    if (typeof el.setAttribute === 'function') el.setAttribute('title', `Next countdowns: ${summary}`);
   }
 
   function renderCodes() {
@@ -1571,6 +1675,61 @@
     }
   }
 
+  function reconcileMaintenanceCountdown(current = {}, incoming = {}) {
+    const startISO = String(incoming.startISO || '').trim();
+    const incomingStartMs = Date.parse(startISO);
+    if (!Number.isFinite(incomingStartMs)) return null;
+
+    const savedStartMs = Date.parse(current.startISO || '');
+    const sameStart = Number.isFinite(savedStartMs) && savedStartMs === incomingStartMs;
+    const hasIncomingEnd = Object.prototype.hasOwnProperty.call(incoming, 'endISO');
+    const sourceEndISO = String(incoming.endISO || '').trim();
+    const sourceEndMs = Date.parse(sourceEndISO);
+    const hasSourceEnd = Number.isFinite(sourceEndMs) && sourceEndMs > incomingStartMs
+      && sourceEndMs - incomingStartMs >= 60 * 60000 && sourceEndMs - incomingStartMs <= 12 * 3600000;
+    const hasIncomingDuration = Object.prototype.hasOwnProperty.call(incoming, 'durationMin');
+    const sourceDuration = Number(incoming.durationMin);
+    const hasSourceDuration = Number.isFinite(sourceDuration) && sourceDuration >= 60 && sourceDuration <= 720;
+    const explicitlyUnknownEnd = (hasIncomingEnd && !hasSourceEnd)
+      || (hasIncomingDuration && !hasSourceDuration && !hasSourceEnd);
+    const sourceEndOrDuration = hasSourceEnd
+      ? sourceEndISO
+      : hasSourceDuration ? new Date(incomingStartMs + sourceDuration * 60000).toISOString() : '';
+    const candidateEndISO = sourceEndOrDuration
+      || (explicitlyUnknownEnd ? '' : sameStart ? String(current.endISO || '') : '');
+    const savedEndMs = Date.parse(current.endISO || '');
+    const candidateEndMs = Date.parse(candidateEndISO || '');
+    const hasObservedReopen = /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(String(current.note || ''));
+    const preserveObservedEnd = sameStart && hasObservedReopen
+      && Number.isFinite(savedEndMs) && savedEndMs > savedStartMs
+      && (!Number.isFinite(candidateEndMs) || savedEndMs < candidateEndMs);
+    const savedDuration = Number(current.durationMin);
+    const candidateDuration = Number.isFinite(candidateEndMs) && candidateEndMs > incomingStartMs
+      ? (candidateEndMs - incomingStartMs) / 60000 : NaN;
+    const durationMin = preserveObservedEnd
+      ? (Number.isFinite(savedDuration) && savedDuration >= 60 && savedDuration <= 720
+        ? savedDuration : Math.round((savedEndMs - savedStartMs) / 60000))
+      : hasSourceDuration ? sourceDuration
+        : Number.isFinite(candidateDuration) && candidateDuration >= 60 && candidateDuration <= 720
+          ? Math.round(candidateDuration)
+          : explicitlyUnknownEnd ? 0
+            : sameStart && Number.isFinite(savedDuration) && savedDuration >= 60 && savedDuration <= 720 ? savedDuration : 0;
+    const hasIncomingNote = Object.prototype.hasOwnProperty.call(incoming, 'note');
+    const note = preserveObservedEnd
+      ? String(current.note || '')
+      : hasIncomingNote ? String(incoming.note || '')
+        : sameStart ? String(current.note || '') : '';
+
+    return {
+      title: incoming.title || current.title || '',
+      startISO,
+      endISO: preserveObservedEnd ? String(current.endISO || '') : candidateEndISO,
+      durationMin,
+      note,
+      rewards: incoming.rewards || current.rewards || ''
+    };
+  }
+
   async function hydrateCountdownsFromWorker() {
     const base = String(CONFIG.enkaWorkerUrl || '').replace(/\/+$/, '');
     if (!base || !/^https:\/\//.test(base)) return;
@@ -1578,40 +1737,72 @@
       const res = await fetch(`${base}/api/countdowns`, { headers: { Accept: 'application/json' } });
       if (!res.ok) return;
       const data = await res.json();
-      if (data?.banner?.timesISO?.america) {
-        CONFIG.bannerTitle = data.banner.title || CONFIG.bannerTitle;
-        CONFIG.bannerSubtitle = data.banner.subtitle || CONFIG.bannerSubtitle;
-        CONFIG.bannerTimesISO = data.banner.timesISO;
+      const banner = data?.banner || {};
+      const bannerTimesISO = banner.timesISO || banner.bannerTimesISO;
+      if (bannerTimesISO?.america) {
+        CONFIG.bannerTitle = banner.title || banner.bannerTitle || CONFIG.bannerTitle;
+        CONFIG.bannerSubtitle = banner.subtitle || banner.bannerSubtitle || CONFIG.bannerSubtitle;
+        CONFIG.bannerTimesISO = bannerTimesISO;
+        CONFIG.bannerReleaseNote = banner.releaseNote || banner.bannerReleaseNote
+          || 'Community estimate from Gengamer; awaiting official HoYoverse confirmation.';
       }
-      if (data?.maintenance?.startISO) {
-        const incomingStartISO = data.maintenance.startISO;
-        const incomingEndISO = data.maintenance.endISO || CONFIG.maintenanceEndISO;
-        const savedStartMs = Date.parse(CONFIG.maintenanceStartISO || '');
-        const incomingStartMs = Date.parse(incomingStartISO || '');
-        const savedEndMs = Date.parse(CONFIG.maintenanceEndISO || '');
-        const incomingEndMs = Date.parse(incomingEndISO || '');
-        const preserveEarlyEnd = Number.isFinite(savedStartMs) && savedStartMs === incomingStartMs
-          && /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(String(CONFIG.maintenanceNote || ''))
-          && Number.isFinite(savedEndMs) && Number.isFinite(incomingEndMs)
-          && savedEndMs < incomingEndMs;
-        CONFIG.maintenanceTitle = data.maintenance.title || CONFIG.maintenanceTitle;
-        CONFIG.maintenanceStartISO = incomingStartISO;
-        if (!preserveEarlyEnd) {
-          CONFIG.maintenanceEndISO = incomingEndISO;
-          CONFIG.maintenanceDurationMin = data.maintenance.durationMin || CONFIG.maintenanceDurationMin;
+
+      const sourceMaintenance = data?.maintenance || {};
+      const maintenanceStartISO = sourceMaintenance.startISO || sourceMaintenance.maintenanceStartISO;
+      if (maintenanceStartISO) {
+        const hasEndISO = Object.prototype.hasOwnProperty.call(sourceMaintenance, 'endISO')
+          || Object.prototype.hasOwnProperty.call(sourceMaintenance, 'maintenanceEndISO');
+        const hasDuration = Object.prototype.hasOwnProperty.call(sourceMaintenance, 'durationMin')
+          || Object.prototype.hasOwnProperty.call(sourceMaintenance, 'maintenanceDurationMin');
+        const incomingMaintenance = {
+          title: sourceMaintenance.title || sourceMaintenance.maintenanceTitle || CONFIG.maintenanceTitle,
+          startISO: maintenanceStartISO,
+          rewards: sourceMaintenance.rewards || sourceMaintenance.maintenanceRewards || CONFIG.maintenanceRewards,
+          note: sourceMaintenance.note || sourceMaintenance.maintenanceNote
+            || 'Estimated start from Gengamer; awaiting official HoYoverse confirmation. End time is unpublished; no duration is assumed.'
+        };
+        if (hasEndISO) incomingMaintenance.endISO = sourceMaintenance.endISO ?? sourceMaintenance.maintenanceEndISO ?? '';
+        if (hasDuration) incomingMaintenance.durationMin = sourceMaintenance.durationMin ?? sourceMaintenance.maintenanceDurationMin;
+
+        const mergedMaintenance = reconcileMaintenanceCountdown({
+          title: CONFIG.maintenanceTitle,
+          startISO: CONFIG.maintenanceStartISO,
+          endISO: CONFIG.maintenanceEndISO,
+          durationMin: CONFIG.maintenanceDurationMin,
+          note: CONFIG.maintenanceNote,
+          rewards: CONFIG.maintenanceRewards
+        }, incomingMaintenance);
+        if (mergedMaintenance) {
+          CONFIG.maintenanceTitle = mergedMaintenance.title;
+          CONFIG.maintenanceStartISO = mergedMaintenance.startISO;
+          CONFIG.maintenanceEndISO = mergedMaintenance.endISO;
+          CONFIG.maintenanceDurationMin = mergedMaintenance.durationMin;
+          CONFIG.maintenanceNote = mergedMaintenance.note;
+          CONFIG.maintenanceRewards = mergedMaintenance.rewards;
         }
-        CONFIG.maintenanceRewards = data.maintenance.rewards || CONFIG.maintenanceRewards;
       }
-      if (data?.livestream?.iso) {
-        CONFIG.livestreamISO = data.livestream.iso;
-        CONFIG.livestreamLabel = data.livestream.label || CONFIG.livestreamLabel;
+
+      const sourceLivestream = data?.livestream || {};
+      const livestreamISO = sourceLivestream.iso || sourceLivestream.livestreamISO;
+      if (livestreamISO) {
+        CONFIG.livestreamISO = livestreamISO;
+        CONFIG.livestreamLabel = sourceLivestream.label || sourceLivestream.livestreamLabel || CONFIG.livestreamLabel;
+        CONFIG.livestreamNote = sourceLivestream.note || sourceLivestream.livestreamNote
+          || 'Estimated community listing from Gengamer; awaiting official HoYoverse announcement.';
       }
-      if (Array.isArray(data?.codes?.items) && data.codes.items.length) {
-        CONFIG.livestreamCodes = data.codes.items.map((it) => ({
+
+      const sourceCodes = data?.codes || {};
+      const codeItems = sourceCodes.items || sourceCodes.livestreamCodes;
+      if (Array.isArray(codeItems) && codeItems.length) {
+        CONFIG.livestreamCodes = codeItems.map((it) => ({
           code: it && it.code ? String(it.code) : '',
           rewards: decodeHtmlEntities(it && it.rewards ? it.rewards : 'In-game rewards')
         }));
-        if (data.codes.expiresISO) CONFIG.codesExpiresISO = data.codes.expiresISO;
+        CONFIG.codesHeading = sourceCodes.heading || sourceCodes.codesHeading || CONFIG.codesHeading;
+        CONFIG.codesTotalReward = sourceCodes.totalReward || sourceCodes.codesTotalReward || CONFIG.codesTotalReward;
+        CONFIG.codesAiredISO = sourceCodes.airedISO || sourceCodes.codesAiredISO || CONFIG.codesAiredISO;
+        const codesExpiresISO = sourceCodes.expiresISO || sourceCodes.codesExpiresISO;
+        if (codesExpiresISO) CONFIG.codesExpiresISO = codesExpiresISO;
         renderCodes();
       }
       if ($('countdowns-sync-stamp') && data?.updatedAt) {
@@ -2260,12 +2451,19 @@
 
     const dlMaint = $('download-maint-ics-btn');
     if (dlMaint) {
+      const maintenanceStartMs = Date.parse(CONFIG.maintenanceStartISO || '');
+      const maintenanceEndMs = Date.parse(CONFIG.maintenanceEndISO || '');
+      const maintenanceDurationMin = Number(CONFIG.maintenanceDurationMin);
+      const hasMaintenanceEnd = Number.isFinite(maintenanceEndMs) && maintenanceEndMs > maintenanceStartMs
+        || Number.isFinite(maintenanceDurationMin) && maintenanceDurationMin >= 60 && maintenanceDurationMin <= 720;
+      dlMaint.textContent = hasMaintenanceEnd ? 'Save maintenance calendar reminder (.ics)' : 'Save maintenance start-time reminder (.ics)';
       dlMaint.addEventListener('click', () => downloadIcs({
         filename: 'genshin-maintenance.ics',
         summary: CONFIG.maintenanceTitle || 'Genshin Impact Maintenance',
-        description: `${CONFIG.maintenanceNote || ''} Compensation: ${CONFIG.maintenanceRewards || 'Primogems ×300'}.`,
+        description: `${CONFIG.maintenanceNote || ''} Compensation: ${CONFIG.maintenanceRewards || 'Primogems ×300'}.${hasMaintenanceEnd ? '' : ' This reminder covers the start only; no end time is confirmed.'}`,
         startISO: CONFIG.maintenanceStartISO,
-        durationMin: CONFIG.maintenanceDurationMin || 300,
+        endISO: CONFIG.maintenanceEndISO,
+        durationMin: Number(CONFIG.maintenanceDurationMin),
         url: CONFIG.links.maintTracker
       }));
     }
@@ -2290,7 +2488,7 @@
       dlStream.addEventListener('click', () => downloadIcs({
         filename: 'genshin-livestream.ics',
         summary: CONFIG.livestreamLabel || 'Genshin Impact Livestream',
-        description: 'Genshin Impact Special Program Livestream.',
+        description: CONFIG.livestreamNote || 'Genshin Impact Special Program Livestream.',
         startISO: CONFIG.livestreamISO,
         durationMin: CONFIG.livestreamDurationMin || 90,
         url: CONFIG.links.streamRemind
@@ -6880,13 +7078,13 @@
     if (!row) return;
     const DATA = {
       mondstadt: { t: 'Mondstadt', sub: 'City of Freedom · Anemo · Barbatos', units: 'Talent Books: Freedom · Resistance · Ballad' },
-      liyue:     { t: 'Liyue', sub: 'Harbor of Contracts · Geo · Morax', units: 'Account: Xianyun C0 · v7.2 P2 Live: Zibai' },
+      liyue:     { t: 'Liyue', sub: 'Harbor of Contracts · Geo · Morax', units: 'Account: Xianyun C0 · Previous v7.2 P2: Zibai' },
       inazuma:   { t: 'Inazuma', sub: 'Nation of Eternity · Electro · Beelzebul', units: 'Account: Yumemizuki Mizuki C2' },
       sumeru:    { t: 'Sumeru', sub: 'Land of Wisdom · Dendro · Buer', units: 'Akademiya & Great Red Sand · Hyperbloom Archive' },
       fontaine:  { t: 'Fontaine', sub: 'Court of Justice · Hydro · Focalors', units: 'Account: Neuvillette C1 (Top 1.2%), Furina C1, Escoffier C1' },
       natlan:    { t: 'Natlan', sub: 'Nation of War · Pyro · Mavuika', units: 'Account: Chasca C1, Kinich C0, Xilonen C0, Citlali C0' },
-      nodkrai:   { t: 'Nod-Krai', sub: 'Moonlit Borderlands · Ancient Moon Remnants', units: 'Account: Flins C0, Lauma C0 · v7.2 P2: Linnea' },
-      snezhnaya: { t: 'Snezhnaya', sub: 'Upcoming Patch v7.3 The World She Loves · Cryo', units: 'Preview: Anastasya, Danica · Account: Vodyanitsa C0' }
+      nodkrai:   { t: 'Nod-Krai', sub: 'Moonlit Borderlands · Ancient Moon Remnants', units: 'Account: Flins C0, Lauma C0 · Previous v7.2 P2: Linnea' },
+      snezhnaya: { t: 'Snezhnaya', sub: 'Current Patch v7.3 The World She Loves · Cryo', units: 'Expected Phase II: Nicole and Varka · Next: v7.4' }
     };
     const btns = Array.from(row.querySelectorAll('.nat-chip'));
     btns.forEach((b) => {
@@ -7042,19 +7240,49 @@
       if (jump) jump.addEventListener('click', () => switchBh('chron'));
     }
 
-    // Live v7.2 P2 remaining countdown string
+    // Keep the v7.2 Phase II and Natlan Chronicled Wish labels aligned with their actual date window.
+    const v72StartMs = Date.parse('2026-11-24T00:00:00Z');
+    const v72EndMs = Date.parse('2026-12-15T19:59:00Z');
+    const v72NowMs = Date.now();
+    const v72Upcoming = v72NowMs < v72StartMs;
+    const v72Active = v72NowMs >= v72StartMs && v72NowMs < v72EndMs;
+    const v72Tab = $('v72-tab-label');
+    const chronTab = $('chron-tab-label');
+    const v72PhaseStatus = $('v72-phase-status');
     const v72Cd = $('v72-live-cd');
+    if (v72Tab) v72Tab.textContent = v72Upcoming ? 'Upcoming · v7.2 P2' : v72Active ? 'Live · v7.2 P2' : 'Previous · v7.2 P2';
+    if (chronTab) chronTab.textContent = v72Upcoming ? 'Chronicled Wish · Upcoming' : v72Active ? 'Chronicled Wish · Live' : 'Chronicled Wish Archive';
+    if (v72PhaseStatus) v72PhaseStatus.textContent = v72Upcoming
+      ? 'UPCOMING · v7.2 Phase II' : v72Active ? 'LIVE · v7.2 Phase II' : 'PREVIOUS · v7.2 Phase II';
     if (v72Cd) {
-      const endMs = Date.parse('2026-12-15T19:59:00Z');
-      const left = endMs - Date.now();
-      if (left > 0) {
+      if (v72Upcoming) {
+        v72Cd.textContent = 'Starts Nov 24, 2026';
+      } else if (v72Active) {
+        const left = v72EndMs - v72NowMs;
         const d = Math.floor(left / 86400000);
         const h = Math.floor((left % 86400000) / 3600000);
-        v72Cd.textContent = 'Ends Dec 15 · ' + d + 'd ' + h + 'h left (NA)';
+        v72Cd.textContent = 'Ends Dec 15 · ' + d + 'd ' + h + 'h left (America)';
       } else {
         v72Cd.textContent = 'Nov 24 – Dec 15, 2026 · Ended';
       }
     }
+    const rerunStatus = v72Upcoming ? 'UPCOMING · RERUN' : v72Active ? 'LIVE · RERUN' : 'ENDED · RERUN';
+    for (const id of ['v72-zibai-status', 'v72-linnea-status']) {
+      const status = $(id);
+      if (status) status.textContent = rerunStatus;
+    }
+    const weaponDates = $('v72-weapon-dates');
+    if (weaponDates) weaponDates.textContent = v72Upcoming
+      ? 'Starts Nov 24, 2026' : v72Active ? 'Ends Dec 15, 2026' : 'Ended Dec 15, 2026';
+    const chronicRunningLabel = $('v72-chron-running-label');
+    if (chronicRunningLabel) chronicRunningLabel.textContent = v72Upcoming
+      ? 'Scheduled alongside:' : v72Active ? 'Running alongside:' : 'Previously ran alongside:';
+    const chronicEndLabel = $('v72-chron-end-label');
+    if (chronicEndLabel) chronicEndLabel.textContent = v72Upcoming
+      ? 'Opens Nov 24, 2026' : v72Active ? 'Closes Dec 15, 2026' : 'Closed Dec 15, 2026';
+    const chronicWishStatus = $('chron-wish-status');
+    if (chronicWishStatus) chronicWishStatus.textContent = v72Upcoming
+      ? 'UPCOMING · Nov 24 – Dec 15, 2026' : v72Active ? 'LIVE NOW · Nov 24 – Dec 15, 2026' : 'ARCHIVED · Nov 24 – Dec 15, 2026';
 
     const CHRON_CHARS = [
       { n: 'Varesa', el: 'Electro', col: '#c7a4f7', w: 'Catalyst', sig: 'Vivid Notions', img: ['https://enka.network/ui/UI_AvatarIcon_Varesa.png', 'https://static.nanoka.cc/assets/gi/UI_AvatarIcon_Varesa.webp'] },
@@ -7435,7 +7663,7 @@
         { title: 'Skirk Double-Hydro Freeze', tag: 'ACTIVE · 62.4K HP', note: 'Double-Hydro +25% HP resonance stacks Vodyanitsa past 62k HP while keeping Furina & Escoffier effortlessly topped off.', units: [u('Skirk', 'Main DPS'), u('Furina', 'Sub-DPS / Buff'), u('Escoffier', 'Shred / Heal'), u('Vodyanitsa', 'HP / Heal')], rot: 'Furina E Q → Escoffier E Q → Vodyanitsa E Q → Skirk E Q Combo' },
         { title: 'Tsaritsa Stellar Glimmer', tag: 'v7.3 META', note: 'Premier Snezhnaya Hydro partner enabling Anastasya\u2019s Stellar Glimmer reactions + Song of Stillness/Hymn buffs.', units: [u('Anastasya', 'Main DPS'), u('Vodyanitsa', 'Hydro / Heal'), u('Escoffier', 'RES Shred'), u('Furina', 'Fanfare DMG%')], rot: 'Furina E Q → Escoffier E Q → Vodyanitsa E Q → Anastasya Q E Combo' },
         { title: 'Danica Lunar Tazer', tag: 'ELECTRO-CHARGED', note: 'Smooth off-field Hydro aura & massive sustain for aggressive Claymore uptime.', units: [u('Danica', 'Main DPS'), u('Vodyanitsa', 'Hydro / Heal'), u('Flins', 'Electro Sub'), u('Ororon', 'Scroll / AoE')], rot: 'Vodyanitsa E Q → Flins E Q → Ororon E Q → Danica Q E Slashes' },
-        { title: 'Geo Lunar-Crystallize (Zibai)', tag: 'v7.2 SYNERGY', note: 'Pairs seamlessly with current v7.2 Phase II Zibai & Linnea banners for continuous Hydro crystallize procs & healing.', units: [u('Zibai', 'Geo Carry'), u('Linnea', 'Geo Sub-DPS'), u('Vodyanitsa', 'Hydro / Heal'), u('Xilonen', 'Shred / Buffer')], rot: 'Vodyanitsa E Q → Xilonen E N2 → Linnea E Q → Zibai E Q Combo' }
+        { title: 'Geo Lunar-Crystallize (Zibai)', tag: 'v7.2 SYNERGY', note: 'Pairs with the previous v7.2 Phase II Zibai & Linnea banners for continuous Hydro crystallize procs & healing.', units: [u('Zibai', 'Geo Carry'), u('Linnea', 'Geo Sub-DPS'), u('Vodyanitsa', 'Hydro / Heal'), u('Xilonen', 'Shred / Buffer')], rot: 'Vodyanitsa E Q → Xilonen E N2 → Linnea E Q → Zibai E Q Combo' }
       ]
     }
   };

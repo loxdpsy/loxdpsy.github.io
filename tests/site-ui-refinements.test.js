@@ -176,10 +176,44 @@ test('Genshin countdowns honor an early server reopening and identify the active
   assert.match(core, /function getBannerTargetMs\(/);
   assert.match(core, /function hasActiveWishBanner\(/);
   assert.match(core, /early\\s\+server\\s\+reopening/i);
-  assert.match(core, /const bannerLive = targetEnded && hasActiveWishBanner\(nowMs\)/);
-  assert.match(core, /el\.textContent = getLiveBannerLabel\(\)/);
+  assert.match(core, /const bannerLive = targetEnded && !scheduleUnconfirmed && hasActiveWishBanner\(nowMs\)/);
+  assert.ok(core.includes('active.push(`v${bannerVersion} Banners live`)'));
   assert.match(html, /id="banner-live-banner"[^>]*role="status"/);
-  assert.match(html, /maintenanceNote:\s*"[^"]*(?:early server reopening|ended early|servers are live)/i);
+  assert.match(html, /maintenanceEndISO:\s*""/);
+  assert.match(html, /maintenanceNote:\s*"[^"]*end time is unpublished; no duration is assumed/i);
+});
+
+test('countdown metadata advances to v7.3 → v7.4 and labels unverified dates as estimates', () => {
+  assert.match(html, /currentVersion:\s*'7\.3'/);
+  assert.match(html, /currentVersionDate:\s*'2026-12-16'/);
+  assert.match(html, /nextVersion:\s*'7\.4'/);
+  assert.match(html, /nextVersionDate:\s*'2027-01-27'/);
+  assert.match(html, /nextVersionDateStatus:\s*'expected'/);
+  assert.match(html, /Community estimates for Phase II start times: Jan 5 at 6 PM in Asia, Jan 6 at 1 AM in Europe, and Jan 6 at 7 AM in America/);
+  assert.match(html, /bannerReleaseNote:\s*"Community estimate from Gengamer; Phase II regional start times are not officially confirmed/);
+  assert.match(html, /livestreamNote:\s*"Estimated community listing; awaiting official HoYoverse announcement/);
+  assert.ok(core.includes("dateStatus === 'expected' ? 'Expected'"));
+  assert.ok(core.includes("scheduleUnconfirmed ? 'Expected Banner' : 'Upcoming Banner'"));
+  assert.doesNotMatch(core, /current v7\.2 Phase II/);
+  assert.ok(core.includes('v${lsVersion} Special Program'));
+  assert.ok(core.includes('v${maintenanceVersion} Maintenance'));
+  assert.match(core, /End time not confirmed/);
+});
+
+test('v7.2 banner and Chronicled Wish copy follows its date window while v7.3 Phase II stays expected', () => {
+  assert.ok(html.includes('id="v72-tab-label"'));
+  assert.ok(html.includes('id="v72-phase-status">v7.2 Phase II</span>'));
+  assert.ok(html.includes('id="v72-zibai-status">RERUN</span>'));
+  assert.ok(html.includes('id="v72-linnea-status">RERUN</span>'));
+  assert.ok(html.includes('id="chron-wish-status"'));
+  assert.match(core, /const v72Active = v72NowMs >= v72StartMs && v72NowMs < v72EndMs/);
+  assert.ok(core.includes("v72Active ? 'Live · v7.2 P2'"));
+  assert.ok(core.includes("v72Active ? 'LIVE · RERUN'"));
+  assert.ok(core.includes("v72Active ? 'Running alongside:'"));
+  assert.ok(core.includes("v72Active ? 'Closes Dec 15, 2026'"));
+  assert.match(html, /Expected &middot; Jan 5 &ndash; Jan 26, 2027/);
+  assert.doesNotMatch(html, /Maintenance \(5h\)|ENDED &middot; RERUN|LIVE NOW &middot; Nov 24|ARCHIVED &middot; Nov 24/);
+  assert.ok(core.includes('Expected Phase II: Nicole and Varka'));
 });
 
 test('the Genshin-only navigation rail is removed while shared page tabs remain', () => {

@@ -21,7 +21,7 @@ const DEFAULT_TTL = 300;
 const COUNTDOWNS_TTL = 900; // 15 minutes
 const UPSTREAM_TIMEOUT_MS = 10_000;
 
-const TZ_PAT = '(?:UTC[+-]\\d{1,2}|UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|CET|CEST|IST|SGT|HKT|JST)';
+const TZ_PAT = '(?:UTC[+-]\\d{1,2}|GMT[+-]\\d{1,2}|UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|CET|CEST|IST|SGT|HKT|JST)';
 const MONTHS = {
   january: 0, february: 1, march: 2, april: 3, may: 4, june: 5,
   july: 6, august: 7, september: 8, october: 9, november: 10, december: 11
@@ -105,15 +105,18 @@ function parseHumanDateToISO(text, now = new Date()) {
   let hour = Number(m[4]);
   const minute = Number(m[5]);
   const ampm = (m[6] || '').toUpperCase();
+  if (minute > 59 || hour > (ampm ? 12 : 23) || (ampm && hour < 1)) return '';
   if (ampm === 'PM' && hour < 12) hour += 12;
   if (ampm === 'AM' && hour === 12) hour = 0;
 
   const tzToken = m[7].toUpperCase();
   let offsetMin = TZ_OFFSETS_MIN[tzToken];
   if (offsetMin === undefined) {
-    const um = /^UTC([+-]\d{1,2})$/.exec(tzToken);
+    const um = /^(?:UTC|GMT)([+-]\d{1,2})$/.exec(tzToken);
     if (!um) return '';
-    offsetMin = Number(um[1]) * 60;
+    const offsetHours = Number(um[1]);
+    if (Math.abs(offsetHours) > 14) return '';
+    offsetMin = offsetHours * 60;
   }
 
   let year = m[3] ? Number(m[3]) : now.getUTCFullYear();
@@ -122,7 +125,11 @@ function parseHumanDateToISO(text, now = new Date()) {
     if (diffMonths < -6) year += 1;
     else if (diffMonths > 6) year -= 1;
   }
-  const d = new Date(Date.UTC(year, monthIdx, day, hour, minute, 0) - offsetMin * 60_000);
+  const localMs = Date.UTC(year, monthIdx, day, hour, minute, 0);
+  const localDate = new Date(localMs);
+  if (Number.isNaN(localMs) || localDate.getUTCFullYear() !== year
+    || localDate.getUTCMonth() !== monthIdx || localDate.getUTCDate() !== day) return '';
+  const d = new Date(localMs - offsetMin * 60_000);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().replace('.000Z', 'Z');
 }
 
@@ -135,7 +142,8 @@ function parseBannerHtml(html, now = new Date()) {
     ? stripTags(h2[1]).replace(/\s+/g, ' ').replace(/\s+Banner\s+Countdown$/i, '').trim().slice(0, 120)
     : '';
   const plain = stripTags(raw).replace(/\n+/g, '\n');
-  const note = /(Genshin\s+Impact\s+\d+\.\d+[^\n]{0,100}?\.)/i.exec(plain)?.[1]?.trim() || '';
+  const sourceNote = /(Genshin\s+Impact\s+\d+\.\d+[^\n]{0,100}?\.)/i.exec(plain)?.[1]?.trim() || '';
+  const bannerReleaseNote = `Community estimate from Gengamer; awaiting official HoYoverse confirmation.${sourceNote ? ` ${sourceNote}` : ''}`;
 
   const relRe = new RegExp(`Release\\s+Date\\s*&\\s*Time:\\s*([^\\n<|]{6,72}?\\b${TZ_PAT}\\b)`, 'gi');
   const times = { asia: '', europe: '', america: '' };
@@ -163,7 +171,7 @@ function parseBannerHtml(html, now = new Date()) {
   return {
     bannerTitle: bannerTitle || 'Genshin Impact Banner Countdown',
     bannerSubtitle,
-    bannerReleaseNote: note,
+    bannerReleaseNote,
     bannerTimesISO: { america: times.america || fb, europe: times.europe || fb, asia: times.asia || fb }
   };
 }
@@ -207,7 +215,8 @@ function parseLivestreamHtml(html, now = new Date()) {
     livestream: livestreamISO
       ? {
           livestreamLabel: ver ? `Genshin Impact ${ver} Special Program Livestream` : 'Genshin Impact Special Program Livestream',
-          livestreamISO
+          livestreamISO,
+          livestreamNote: 'Estimated community listing from Gengamer; awaiting official HoYoverse announcement.'
         }
       : null,
     codes: codes.length
@@ -295,15 +304,21 @@ function parseMaintenanceHtml(html, now = new Date()) {
   const endRe = new RegExp(`End\\s+Date\\s*&\\s*Time:\\s*([^\\n<|]{6,72}?\\b${TZ_PAT}\\b)`, 'i');
   const em = endRe.exec(plain);
   const parsedEnd = em ? parseHumanDateToISO(em[1], now) : '';
-  let durationMin = 300;
+  let durationMin = 0;
+  let endISO = '';
   if (parsedEnd) {
-    const diff = Math.round((new Date(parsedEnd).getTime() - new Date(startISO).getTime()) / 60_000);
-    if (diff >= 60 && diff <= 720) durationMin = diff;
+    const diff = Math.round((Date.parse(parsedEnd) - Date.parse(startISO)) / 60_000);
+    if (diff < 60 || diff > 720) return null;
+    durationMin = diff;
+    endISO = parsedEnd;
   }
-  const endISO = parsedEnd || new Date(new Date(startISO).getTime() + durationMin * 60_000).toISOString().replace('.000Z', 'Z');
   const rewM = /Maintenance\s+Rewards?:\s*([^\n|]{3,60})/i.exec(plain);
   const rewards = rewM ? rewM[1].replace(/\s*x(\d+)/i, ' ×$1').trim().slice(0, 60) : 'Primogems ×300';
-  return { title, startISO, endISO, durationMin, rewards };
+  const isInProgress = /Time\s+until\s+maintenance\s+ends/i.test(plain);
+  const note = isInProgress
+    ? (endISO ? 'Maintenance is in progress; Gengamer lists a reopening time, but HoYoverse has not confirmed it.' : 'Maintenance in progress; official reopening time is not confirmed.')
+    : (endISO ? 'Maintenance start and end are community estimates from Gengamer; awaiting official HoYoverse confirmation.' : 'Estimated start from Gengamer; official confirmation pending. End time is unpublished; no duration is assumed.');
+  return { title, startISO, endISO, durationMin, rewards, note };
 }
 
 async function handleCountdowns(origin, env, cache, ctx) {

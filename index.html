@@ -1366,8 +1366,8 @@
           </button>
         </div>
         <div class="nations-ribbon__lore" id="nations-ribbon-lore" aria-live="polite">
-          <span><strong>Snezhnaya</strong> &middot; Upcoming Patch v7.3 <em>The World She Loves</em> &middot; Cryo Archon &amp; Zapolyarny Palace</span>
-          <small>Featured: Anastasya, Danica &middot; Account: Vodyanitsa C0</small>
+          <span><strong>Snezhnaya</strong> &middot; Current Patch v7.3 <em>The World She Loves</em> &middot; Cryo Archon &amp; Zapolyarny Palace</span>
+          <small>Expected Phase II: Nicole and Varka &middot; Next: Version 7.4 (details pending)</small>
         </div>
       </div>
 
@@ -2010,7 +2010,7 @@
           >
 
           <div class="profile__banner-top">
-            <span class="banner-tag banner-tag--ver" id="gi-ver-badge">Ver. 7.2</span>
+            <span class="banner-tag banner-tag--ver" id="gi-ver-badge">Ver. 7.3</span>
             <div class="profile__banner-right">
               <span class="banner-tag banner-tag--sync" id="gi-sync-badge" data-state="static">
                 <span class="banner-tag__dot" aria-hidden="true"></span>
@@ -4153,7 +4153,7 @@
 
       <nav class="hub-jump" aria-label="Jump to countdown">
         <a href="#v73-phase-banners">Phase 1 &amp; 2 5★</a>
-        <a href="#maintenance-card">Maintenance (5h)</a>
+        <a href="#maintenance-card">Maintenance</a>
         <a href="#banner-card">Event Wish Banner</a>
         <a href="#stream-card">Special Program</a>
         <a href="#codes-panel">Redemption Codes</a>
@@ -4182,18 +4182,18 @@
               <svg class="gi-ico gi-ico--lg" style="margin-right:6px"><use href="#gi-fate-intertwined"/></svg>
               Active, Chronicled &amp; Upcoming Event Wish Banners
             </h3>
-            <p class="phase-banners__sub" style="font-size:12.5px;color:var(--ink-muted);margin-top:2px">Live Version 7.2 Phase II banners (including the active Natlan Chronicled Wish), plus Version 7.3 Phase I &amp; II debuts and reruns. Tap any unit to inspect.</p>
+            <p class="phase-banners__sub" style="font-size:12.5px;color:var(--ink-muted);margin-top:2px">Version 7.3 Phase II is expected to feature Nicole and Varka; its regional start times are community estimates pending an official notice. The phase window is expected Jan 5–26, 2027. Browse both v7.3 phases and v7.2 Phase II banner details. Tap any unit to inspect.</p>
           </div>
           <span class="badge badge--gold">Auto-Synced &middot; Chronicled Supported</span>
         </div>
 
         <div class="seg-pills banner-hub-tabs" id="banner-hub-tabs" role="tablist" aria-label="Banner schedule view">
-          <button class="seg-pill" type="button" role="tab" data-bh="v73" aria-selected="true">Upcoming &middot; v7.3 (P1 &amp; P2)</button>
-          <button class="seg-pill" type="button" role="tab" data-bh="live" aria-selected="false">Live Now &middot; v7.2 P2</button>
-          <button class="seg-pill" type="button" role="tab" data-bh="chron" aria-selected="false">Chronicled Wish (LIVE)</button>
+          <button class="seg-pill" type="button" role="tab" data-bh="v73" aria-selected="true">Version 7.3 &middot; P1 &amp; P2</button>
+          <button class="seg-pill" type="button" role="tab" data-bh="live" id="v72-tab-label" aria-selected="false">v7.2 P2</button>
+          <button class="seg-pill" type="button" role="tab" data-bh="chron" id="chron-tab-label" aria-selected="false">Chronicled Wish</button>
         </div>
 
-        <!-- PANE 1: UPCOMING VERSION 7.3 (Multi-tier resilient banner art, NEVER breaks!) -->
+        <!-- PANE 1: VERSION 7.3 PHASE I & II (Multi-tier resilient banner art, NEVER breaks!) -->
         <div class="banner-pane" id="bh-pane-v73">
           <div class="phase-banners__grid">
             <div class="phase-col">
@@ -4249,7 +4249,7 @@
             <div class="phase-col">
               <div class="phase-col__head">
                 <span class="phase-col__tag phase-col__tag--p2">Phase 2 &middot; Second Half</span>
-                <span class="phase-col__dates">Jan 5 &ndash; Jan 26, 2027</span>
+                <span class="phase-col__dates">Expected &middot; Jan 5 &ndash; Jan 26, 2027</span>
               </div>
               <div class="phase-cards">
                 <button class="phase-unit" type="button" data-open-char="Nicole" aria-label="Inspect Nicole 5-star Pyro Catalyst">
@@ -4298,12 +4298,12 @@
           </div>
         </div>
 
-        <!-- PANE 2: LIVE RIGHT NOW — VERSION 7.2 PHASE II -->
+        <!-- PANE 2: VERSION 7.2 PHASE II (status follows its banner window) -->
         <div class="banner-pane" id="bh-pane-live" hidden>
           <div class="phase-banners__grid">
             <div class="phase-col">
               <div class="phase-col__head">
-                <span class="phase-col__tag phase-col__tag--p1">LIVE NOW &middot; v7.2 Phase II</span>
+                <span class="phase-col__tag phase-col__tag--p1" id="v72-phase-status">v7.2 Phase II</span>
                 <span class="phase-col__dates" id="v72-live-cd">Nov 24 &ndash; Dec 15, 2026</span>
               </div>
               <div class="phase-cards">
@@ -4314,7 +4314,7 @@
                       data-fallbacks="https://static.wikia.nocookie.net/gensin-impact/images/f/fb/Zibai_Card.png/revision/latest?cb=20251211040212|https://static.nanoka.cc/assets/gi/UI_AvatarIcon_Zibai.webp|https://enka.network/ui/UI_AvatarIcon_Zibai.png"
                       data-fallback-label="Zibai · Geo Sword"
                       alt="Zibai Event Wish: Harmonious Abundance" referrerpolicy="no-referrer">
-                    <span class="phase-unit__pill">LIVE &middot; RERUN</span>
+                    <span class="phase-unit__pill" id="v72-zibai-status">RERUN</span>
                   </div>
                   <div class="phase-unit__body">
                     <div class="phase-unit__row"><span class="phase-unit__name">Zibai</span><span class="phase-unit__stars">★★★★★</span></div>
@@ -4329,7 +4329,7 @@
                       data-fallbacks="https://static.wikia.nocookie.net/gensin-impact/images/3/31/Linnea_Card.png/revision/latest?cb=20260306040439|https://static.nanoka.cc/assets/gi/UI_AvatarIcon_Linnea.webp|https://enka.network/ui/UI_AvatarIcon_Linnea.png"
                       data-fallback-label="Linnea · Geo Bow"
                       alt="Linnea Event Wish: Ya-hoho! Compendium" referrerpolicy="no-referrer">
-                    <span class="phase-unit__pill">LIVE &middot; RERUN</span>
+                    <span class="phase-unit__pill" id="v72-linnea-status">RERUN</span>
                   </div>
                   <div class="phase-unit__body">
                     <div class="phase-unit__row"><span class="phase-unit__name">Linnea</span><span class="phase-unit__stars">★★★★★</span></div>
@@ -4348,7 +4348,7 @@
             <div class="phase-col">
               <div class="phase-col__head">
                 <span class="phase-col__tag phase-col__tag--p2">Epitome Invocation &middot; Weapons</span>
-                <span class="phase-col__dates">Ends Dec 15, 2026</span>
+                <span class="phase-col__dates" id="v72-weapon-dates">Nov 24 &ndash; Dec 15, 2026</span>
               </div>
               <p class="resin-note" style="margin:0 0 10px">Featured 5★ signature weapons paired with Zibai &amp; Linnea (0/1 Fate Point Epitomized Path):</p>
               <div class="phase-weaps" style="margin-bottom:12px">
@@ -4356,20 +4356,20 @@
                 <span class="phase-weap-chip phase-weap-chip--ico"><img loading="lazy" decoding="async" class="js-resilient-img" src="https://static.nanoka.cc/assets/gi/UI_Gacha_EquipIcon_Bow_Alkonost.webp" data-fallbacks="https://static.nanoka.cc/assets/gi/UI_EquipIcon_Bow_Alkonost.webp|https://enka.network/ui/UI_EquipIcon_Bow_Alkonost.png|https://static.wikia.nocookie.net/gensin-impact/images/c/c8/Weapon_Golden_Frostbound_Oath.png/revision/latest?cb=20260408171816" alt="Golden Frostbound Oath" referrerpolicy="no-referrer"><span>Golden Frostbound Oath <small>5★ Bow &middot; Linnea</small></span></span>
               </div>
               <div class="chron-path-bar">
-                <span><strong>Running alongside:</strong> Natlan Chronicled Wish (<em>Names Forged Beneath Blazing Skies</em>) with 5 limited 5★ Natlan characters &amp; weapons.</span>
+                <span><strong id="v72-chron-running-label">Ran alongside:</strong> Natlan Chronicled Wish (<em>Names Forged Beneath Blazing Skies</em>) with 5 limited 5★ Natlan characters &amp; weapons.</span>
                 <button class="btn btn--sm" type="button" id="jump-chron-btn">Open Chronicled &rsaquo;</button>
               </div>
-              <p class="resin-note" style="margin:6px 0 0">Closes Dec 15 at <strong>06:59 UTC</strong> (Asia) &middot; <strong>13:59 UTC</strong> (EU) &middot; <strong>19:59 UTC</strong> (America).</p>
+              <p class="resin-note" style="margin:6px 0 0"><span id="v72-chron-end-label">Nov 24 &ndash; Dec 15, 2026</span> &middot; Asia: <strong>06:59 UTC</strong> &middot; EU: <strong>13:59 UTC</strong> &middot; America: <strong>19:59 UTC</strong>.</p>
             </div>
           </div>
         </div>
 
-        <!-- PANE 3: CHRONICLED WISH (LIVE NATLAN RUN + DYNAMIC PATH SELECTOR + PAST RUNS) -->
+        <!-- PANE 3: CHRONICLED WISH ARCHIVE (DYNAMIC PATH SELECTOR + PAST RUNS) -->
         <div class="banner-pane" id="bh-pane-chron" hidden>
           <div class="chron-box" id="chron-wish-box">
             <div class="chron-head">
               <div>
-                <span class="badge badge--teal" style="margin-bottom:5px">LIVE NOW &middot; Nov 24 &ndash; Dec 15, 2026</span>
+                <span class="badge badge--teal" id="chron-wish-status" style="margin-bottom:5px">Nov 24 &ndash; Dec 15, 2026</span>
                 <h4 class="chron-title">
                   <svg class="gi-ico gi-ico--lg" style="margin-right:5px;color:var(--gold)"><use href="#gi-nat-natlan"/></svg>
                   Names Forged Beneath Blazing Skies &middot; Natlan Chronicled Wish
@@ -4396,7 +4396,7 @@
               <span class="chron-4chip">Kachina</span>
               <span style="margin-left:6px"><strong>Limited 4★ Weapons:</strong> Sturdy Bone &middot; Fruitful Hook &middot; Mountain-Bracing Bolt &middot; Waveriding Whirl &middot; Flower-Wreathed Feathers</span>
             </div>
-            <p class="resin-note" style="margin:8px 0 0"><strong>Past Chronicled Wishes:</strong> Mondstadt (v4.5) &middot; Liyue (v5.3) &middot; Inazuma (v5.6) &middot; Fontaine (v6.5: Emilie, Clorinde, Navia, Sigewinne, Lyney) &middot; <strong>Natlan (v7.2, Active)</strong>. Future Chronicled Wishes announced on HoYoLAB auto-sync every 2 hours.</p>
+            <p class="resin-note" style="margin:8px 0 0"><strong>Other Chronicled Wish runs:</strong> Mondstadt (v4.5) &middot; Liyue (v5.3) &middot; Inazuma (v5.6) &middot; Fontaine (v6.5: Emilie, Clorinde, Navia, Sigewinne, Lyney) &middot; Natlan (v7.2). Future Chronicled Wishes announced on HoYoLAB auto-sync every 2 hours.</p>
           </div>
         </div>
       </div>
@@ -4436,7 +4436,7 @@
 
           <div class="stream-live-banner" id="maint-live-banner" role="status" aria-live="polite">
             <span class="stream-status__dot" aria-hidden="true"></span>
-            <span>Servers undergoing scheduled maintenance &mdash; counting down to reopening</span>
+            <span id="maint-live-text">Servers undergoing scheduled maintenance; reopening time is unknown.</span>
           </div>
 
           <div class="ended-notice" id="maint-ended-notice" role="status" aria-live="polite">
@@ -4453,7 +4453,7 @@
           </div>
 
           <button class="stream-ics" id="download-maint-ics-btn" type="button">
-            Save maintenance .ics calendar reminder
+            Save maintenance start-time reminder (.ics)
           </button>
         </article>
 
@@ -6056,22 +6056,23 @@ const CONFIG = {
   genshinBanner: '',
   akashaProfile: 'loxd_psy',
 
-  currentVersion: '7.2',
-  currentVersionName: 'Version 7.2 — Hour of Ruin',
-  currentVersionDate: '2026-11-04',
+  currentVersion: '7.3',
+  currentVersionName: 'Version 7.3 — The World She Loves',
+  currentVersionDate: '2026-12-16',
   currentVersionNotes: [
-    'Live patch preceding Snezhnaya Version 7.3.',
-    'Final Phase 2 Event Wishes featuring Zibai and Linnea close December 15, 2026.',
-    'Pre-registration web event "The Long Night" active through December 15.'
+    'Version 7.3 is live; community trackers list Nicole and Varka for Phase II, pending an official notice.',
+    'Community estimates for Phase II start times: Jan 5 at 6 PM in Asia, Jan 6 at 1 AM in Europe, and Jan 6 at 7 AM in America (GMT+8); no official Phase II notice confirms these regional times.',
+    'The 7.4 schedule is not officially announced; listed dates are estimates.'
   ],
 
-  nextVersion: '7.3',
-  nextVersionName: 'Version 7.3 — The World She Loves',
-  nextVersionDate: '2026-12-16',
+  nextVersion: '7.4',
+  nextVersionName: 'Version 7.4 — Details pending',
+  nextVersionDate: '2027-01-27',
+  nextVersionDateStatus: 'expected',
   nextVersionNotes: [
-    'Phase 1 Event Wishes debut 5★ Anastasya (Cryo · Bow) and 5★ Danica (Electro · Claymore).',
-    'New 5★ signature weapons: Silverdawn (Bow) and Torrents of Spring (Claymore).',
-    'New Archon Quest "To a Dawn Unstained", weekly boss M.E.T.A., and world boss Chimeric Shellspinner.'
+    'Expected Special Program: January 15, 2027 at 8:00 PM GMT+8; not officially announced.',
+    'Expected maintenance start: January 27, 2027 at 6:00 AM GMT+8; official start and end times are unconfirmed.',
+    'Version 7.4 banner and event details will update when HoYoverse announces them.'
   ],
 
   /* ENKA:START */
@@ -6081,13 +6082,13 @@ const CONFIG = {
   genshinSignature:      "Observing the surface.",
   genshinAR:             "59",
   genshinWorldLevel:     "9",
-  genshinAchievements:   "1128",
-  genshinAbyss:          "10-3 (18★)",
+  genshinAchievements:   "1126",
+  genshinAbyss:          "11-3 (27★)",
   genshinTheater:        "Act 6 (5★)",
   genshinFriendship:     "22",
   genshinStygian:        "Stage 3 (44s)",
   genshinNamecardUrl:    "https://enka.network/ui/UI_NameCardPic_SkirkNew_P.png",
-  genshinSyncedAt:       "2026-12-16T17:18:04.713Z",
+  genshinSyncedAt:       "2026-12-16T05:58:29.423Z",
   genshinSyncSource:     "github-action",
   /* ENKA:END */
 
@@ -7165,8 +7166,8 @@ const CONFIG = {
       "calcRef": 5,
       "calcUrl": "https://akasha.cv/leaderboards/1000008701/110er",
       "result": 722987,
-      "ranking": 9772,
-      "outOf": 854055,
+      "ranking": 9768,
+      "outOf": 853887,
       "topPct": 1.1,
       "sets": "4pc Marechaussee Hunter"
     },
@@ -7185,8 +7186,8 @@ const CONFIG = {
       "calcRef": 5,
       "calcUrl": "https://akasha.cv/leaderboards/1000008914/210er",
       "result": 379081,
-      "ranking": 87998,
-      "outOf": 294674,
+      "ranking": 87951,
+      "outOf": 294496,
       "topPct": 29.9,
       "sets": "4pc Golden Troupe"
     },
@@ -7205,8 +7206,8 @@ const CONFIG = {
       "calcRef": 1,
       "calcUrl": "https://akasha.cv/leaderboards/1000011401/",
       "result": 1265266,
-      "ranking": 572799,
-      "outOf": 794023,
+      "ranking": 572399,
+      "outOf": 793414,
       "topPct": 72.1,
       "sets": "4pc Finale of the Deep Galleries"
     },
@@ -7225,8 +7226,8 @@ const CONFIG = {
       "calcRef": 1,
       "calcUrl": "https://akasha.cv/leaderboards/1000010101/",
       "result": 573043,
-      "ranking": 319020,
-      "outOf": 427993,
+      "ranking": 318859,
+      "outOf": 427717,
       "topPct": 74.5,
       "sets": "4pc Obsidian Codex"
     },
@@ -7245,8 +7246,8 @@ const CONFIG = {
       "calcRef": 5,
       "calcUrl": "https://akasha.cv/leaderboards/1000001603/",
       "result": 153688,
-      "ranking": 441465,
-      "outOf": 564578,
+      "ranking": 441326,
+      "outOf": 564374,
       "topPct": 78.2,
       "sets": "Mixed"
     },
@@ -7265,8 +7266,8 @@ const CONFIG = {
       "calcRef": 1,
       "calcUrl": "https://akasha.cv/leaderboards/1000010900/",
       "result": 723114,
-      "ranking": 232150,
-      "outOf": 285041,
+      "ranking": 231347,
+      "outOf": 284158,
       "topPct": 81.4,
       "sets": "Mixed"
     },
@@ -7285,8 +7286,8 @@ const CONFIG = {
       "calcRef": 5,
       "calcUrl": "https://akasha.cv/leaderboards/1000012004/",
       "result": 996129,
-      "ranking": 584116,
-      "outOf": 713737,
+      "ranking": 583651,
+      "outOf": 713117,
       "topPct": 81.8,
       "sets": "4pc Night of the Sky's Unveiling"
     },
@@ -7305,8 +7306,8 @@ const CONFIG = {
       "calcRef": 5,
       "calcUrl": "https://akasha.cv/leaderboards/1000010210/",
       "result": 560813,
-      "ranking": 421037,
-      "outOf": 481759,
+      "ranking": 420856,
+      "outOf": 481534,
       "topPct": 87.4,
       "sets": "2pc Obsidian Codex"
     }
@@ -7315,29 +7316,30 @@ const CONFIG = {
 
   /* BANNER:START */
   bannerTitle:           "Genshin Impact 7.3 Banner Countdown",
-  bannerSubtitle:        "Anastasya (Tsaritsa) and Danica",
-  bannerReleaseNote:     "Genshin Impact 7.3 is set to release on December 16, 2026.",
+  bannerSubtitle:        "Nicole and Varka",
+  bannerReleaseNote:     "Community estimate from Gengamer; Phase II regional start times are not officially confirmed: Asia Jan 5 at 6 PM, Europe Jan 6 at 1 AM, America Jan 6 at 7 AM (GMT+8). HoYoverse's official Phase I notice lists the Jan 5 17:59 server-time end.",
   bannerDefaultServer:   "america",
   bannerTimesISO: {
-    america:             "2026-12-16T03:00:00Z",
-    europe:              "2026-12-16T03:00:00Z",
-    asia:                "2026-12-16T03:00:00Z"
+    america:             "2027-01-05T23:00:00Z",
+    europe:              "2027-01-05T17:00:00Z",
+    asia:                "2027-01-05T10:00:00Z"
   },
   /* BANNER:END */
 
   /* MAINTENANCE:START */
-  maintenanceTitle:       "Genshin Impact 7.3 Maintenance Countdown",
-  maintenanceStartISO:    "2026-12-15T22:00:00Z",
-  maintenanceEndISO:      "2026-12-16T01:57:00Z",
-  maintenanceDurationMin: 237,
+  maintenanceTitle:       "Genshin Impact 7.4 Maintenance Countdown",
+  maintenanceStartISO:    "2027-01-26T22:00:00Z",
+  maintenanceEndISO:      "",
+  maintenanceDurationMin: 0,
   maintenanceRewards:     "Primogems ×300",
-  maintenanceNote:        "Scheduled global update with an early server reopening at 01:57 UTC.",
+  maintenanceNote:        "Estimated start from Gengamer; HoYoverse has not confirmed it. End time is unpublished; no duration is assumed.",
   /* MAINTENANCE:END */
 
   /* LIVESTREAM:START */
-  livestreamISO:         "2026-12-04T12:00:00Z",
+  livestreamISO:         "2027-01-15T12:00:00Z",
   livestreamDurationMin: 90,
-  livestreamLabel:       "Genshin Impact 7.3 Special Program Livestream",
+  livestreamLabel:       "Genshin Impact 7.4 Special Program Livestream",
+  livestreamNote:        "Estimated community listing; awaiting official HoYoverse announcement.",
   /* LIVESTREAM:END */
 
   /* CODES:START */
@@ -7813,9 +7815,36 @@ const CONFIG = {
   ],
 
   /* EVENTS:START */
-  eventsSyncedAt: "2026-12-17T05:56:53Z",
+  eventsSyncedAt: "2026-12-16T05:58:29Z",
   eventsSource: "HoYoLAB Global announcements",
   versionEvents: [
+    {
+      "name": "Event Wish \"Darkest Night Turns to Dawn\" - Boosted Drop Rate for \"Fr",
+      "start": "2026-12-14",
+      "end": "2027-01-05",
+      "category": "wish",
+      "reward": "5★ Wishes",
+      "primos": 0,
+      "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-05)."
+    },
+    {
+      "name": "Event Wish \"In the Pale Star's Service\" - Boosted Drop Rate for \"Win",
+      "start": "2026-12-14",
+      "end": "2027-01-05",
+      "category": "wish",
+      "reward": "5★ Wishes",
+      "primos": 0,
+      "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-05)."
+    },
+    {
+      "name": "Complete the Archon Quest \"The World She Loves\" within the specified",
+      "start": "2026-12-14",
+      "end": "2027-01-26",
+      "category": "event",
+      "reward": "In-Game Rewards",
+      "primos": 0,
+      "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-26)."
+    },
     {
       "name": "\"Palace Maid's Discipline\" World Quest Overview",
       "start": "2026-12-14",
@@ -7853,40 +7882,13 @@ const CONFIG = {
       "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-27)."
     },
     {
-      "name": "Event Wish \"Epitome Invocation\" - Boosted Drop Rate for Silverdawn (",
-      "start": "2026-12-14",
-      "end": "2027-01-05",
-      "category": "wish",
-      "reward": "5★ Wishes",
-      "primos": 0,
-      "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-05)."
-    },
-    {
-      "name": "Event Wish \"Darkest Night Turns to Dawn\" - Boosted Drop Rate for \"Fr",
-      "start": "2026-12-14",
-      "end": "2027-01-05",
-      "category": "wish",
-      "reward": "5★ Wishes",
-      "primos": 0,
-      "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-05)."
-    },
-    {
-      "name": "Event Wish \"In the Pale Star's Service\" - Boosted Drop Rate for \"Win",
-      "start": "2026-12-14",
-      "end": "2027-01-05",
-      "category": "wish",
-      "reward": "5★ Wishes",
-      "primos": 0,
-      "desc": "Auto-synced from official HoYoLAB Global in-game announcements (2026-12-14 to 2027-01-05)."
-    },
-    {
       "name": "Version 7.3 Update Maintenance",
       "start": "2026-12-15",
       "end": "2026-12-16",
       "category": "system",
       "reward": "300 Primogems",
       "primos": 300,
-      "desc": "5-hour simultaneous global server downtime (Dec 15 22:00 UTC to Dec 16 03:00 UTC)."
+      "desc": "Scheduled maintenance began Dec 15 at 22:00 UTC; servers reopened early on Dec 16 at 01:57 UTC."
     },
     {
       "name": "Phase 1 Wishes: Anastasya & Danica",
