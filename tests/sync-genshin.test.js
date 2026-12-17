@@ -230,8 +230,97 @@ test('Ennead active-code normalization rejects expired entries and validates the
   assert.deepEqual(result.livestreamCodes.map((item) => item.code), ['ABC123']);
   assert.equal(result.codesExpiresISO, '2026-12-08T00:00:00Z');
   assert.equal(result.codesTotalReward, '100 Primogems');
+  assert.equal(result.codesStatus, 'active');
   assert.equal(isValidCodesData(result, now), true);
   assert.equal(isValidCodesData({ ...result, codesExpiresISO: '1970-01-01T00:00:00Z' }, now), false);
+  const unknown = normalizeEnneadCodes({ active: [{ code: 'NOEXPIRY1', rewards: '60 Primogems' }] }, now);
+  assert.equal(unknown.codesStatus, 'unverified');
+  assert.equal(unknown.codesObserved, true);
+  assert.deepEqual(unknown.livestreamCodes, []);
+  assert.equal(isValidCodesData(unknown, now), true);
+  const empty = normalizeEnneadCodes({ active: [] }, now);
+  assert.equal(empty.codesStatus, 'unverified');
+  assert.equal(empty.codesObserved, true);
+  assert.equal(isValidCodesData(empty, now), true);
+});
+
+test('livestream codes are shown only with a future expiry; unknown and ended batches fail closed', async () => {
+  const {
+    parseGengamerHtml, isValidCodesData, buildCodesBlock,
+    buildLivestreamCodesHeaderSvg, buildReadmeCodesHtml
+  } = await syncModule;
+  const now = new Date('2026-12-05T00:00:00Z');
+  const row = '<tr><td>Primogem ×60, Adventurer\'s Experience ×5</td><td><a href="https://genshin.hoyoverse.com/en/gift?code=ABC123">ABC123</a></td></tr>';
+
+  const active = parseGengamerHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Valid until: December 8, 2026 at 12:00 PM UTC</p>
+  `, now);
+  assert.equal(active.codesStatus, 'active');
+  assert.deepEqual(active.livestreamCodes.map((code) => code.code), ['ABC123']);
+  assert.equal(active.codesExpiresISO, '2026-12-08T12:00:00Z');
+  assert.equal(active.codesTotalReward, '60 Primogems');
+  assert.equal(isValidCodesData(active, now), true);
+  assert.match(buildCodesBlock(active, now), /code: "ABC123"/);
+  assert.match(buildReadmeCodesHtml(active, now), /https:\/\/genshin\.hoyoverse\.com\/en\/gift\?code=ABC123/);
+  assert.match(buildReadmeCodesHtml(active, now), /not independently verified by HoYoverse/i);
+  assert.match(buildLivestreamCodesHeaderSvg(active, now), /VALID UNTIL/);
+
+  const unknown = parseGengamerHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Status: Active</p>
+  `, now);
+  assert.equal(unknown.codesStatus, 'unverified');
+  assert.equal(unknown.codesObserved, true);
+  assert.deepEqual(unknown.livestreamCodes, []);
+  assert.equal(unknown.codesTotalReward, 'No active community listing');
+  assert.equal(isValidCodesData(unknown, now), true);
+  assert.match(buildCodesBlock(unknown), /codesStatus:\s+"unverified"/);
+  assert.match(buildCodesBlock(unknown), /codesTotalReward:\s+"No active community listing"/);
+  assert.match(buildCodesBlock(unknown), /livestreamCodes: \[\]/);
+  const staleReward = { ...unknown, codesTotalReward: '300 Primogems', livestreamCodes: [{ code: 'STALECODE1', rewards: '300 Primogems' }] };
+  assert.match(buildCodesBlock(staleReward), /codesTotalReward:\s+"No active community listing"/);
+  assert.doesNotMatch(buildLivestreamCodesHeaderSvg(staleReward, now), /300 PRIMOGEMS/);
+  assert.doesNotMatch(buildReadmeCodesHtml({
+    ...unknown,
+    livestreamCodes: [{ code: 'STALECODE1', rewards: '60 Primogems' }]
+  }, now), /STALECODE1/);
+  assert.match(buildLivestreamCodesHeaderSvg(unknown, now), /NOT VERIFIED/);
+  assert.equal(isValidCodesData({
+    livestreamCodes: [{ code: 'ABC123', rewards: '60 Primogems' }],
+    codesExpiresISO: '2026-12-08T12:00:00Z'
+  }, now), false, 'a future expiry alone is not an active-status assertion');
+
+  const expired = parseGengamerHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Status: Expired</p>
+  `, now);
+  assert.equal(expired.codesStatus, 'expired');
+  assert.equal(expired.codesExpiresISO, '');
+  assert.deepEqual(expired.livestreamCodes, []);
+  assert.equal(isValidCodesData(expired, now), true);
+
+  const emptyListing = parseGengamerHtml(`
+    <h1>Genshin Impact 7.4 Livestream Countdown</h1>
+    <p>Release Date &amp; Time: January 15, 2027 at 8:00 PM GMT+8</p>
+  `, now);
+  assert.equal(emptyListing.codesStatus, 'unverified');
+  assert.equal(emptyListing.codesObserved, true);
+  assert.deepEqual(emptyListing.livestreamCodes, []);
+  assert.equal(isValidCodesData(emptyListing, now), true);
+
+  const expiredWithContradictoryFutureDate = parseGengamerHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Status: Expired</p>
+    <p>Valid until: December 8, 2026 at 12:00 PM UTC</p>
+  `, now);
+  assert.equal(expiredWithContradictoryFutureDate.codesStatus, 'expired');
+  assert.equal(expiredWithContradictoryFutureDate.codesExpiresISO, '');
+  assert.deepEqual(expiredWithContradictoryFutureDate.livestreamCodes, []);
 });
 
 test('guns.lol view parsing rejects missing or out-of-range data and guarded writes preserve malformed markers', async () => {
@@ -388,7 +477,7 @@ test('Enka GitHub Contents fallback keeps its source branch and decodes wrapped 
 
 test('version metadata updates require explicit authoritative confirmation', async () => {
   const { syncVersionMetadata } = await syncModule;
-  const html = `const CONFIG = {
+  const html = `<title>Хайтэм? · Genshin Impact Live Station (v7.3)</title>\nconst CONFIG = {
   currentVersion: '7.3',
   currentVersionName: 'Version 7.3',
   currentVersionDate: '2026-12-16',
@@ -415,11 +504,18 @@ test('version metadata updates require explicit authoritative confirmation', asy
 
   const trusted = syncVersionMetadata(html, { ...candidate, authoritative: true }, now);
   assert.equal(trusted.updated, true);
+  assert.match(trusted.html, /<title>Хайтэм\? · Genshin Impact Live Station \(v7\.3\)<\/title>/);
   assert.match(trusted.html, /nextVersion: "7\.4"/);
   assert.match(trusted.html, /nextVersionDate: "2027-01-27"/);
   assert.match(trusted.html, /nextVersionDateStatus: "confirmed"/);
   assert.match(trusted.html, /nextVersionNotes: \[/);
   assert.match(trusted.html, /Estimated livestream and maintenance dates; awaiting official confirmation/);
+
+  const released = syncVersionMetadata(html, { ...candidate, authoritative: true }, new Date('2027-01-27T00:00:00Z'));
+  assert.equal(released.updated, true);
+  assert.match(released.html, /currentVersion: "7\.4"/);
+  assert.match(released.html, /<title>Хайтэм\? · Genshin Impact Live Station \(v7\.4\)<\/title>/);
+  assert.doesNotMatch(released.html, /<title>[^<]*\(v7\.3\)<\/title>/);
 });
 
 test('generated countdown and event cards use current config and synced event data', async () => {

@@ -46,6 +46,51 @@ test('worker banner and livestream parsers mark Gengamer dates as community esti
   assert.match(livestream.livestream.livestreamNote, /Estimated community listing.*awaiting official HoYoverse/i);
 });
 
+test('worker hides livestream codes without a future expiry and clears a source-marked expired batch', () => {
+  const row = '<tr><td>Primogem ×60, Adventurer\'s Experience ×5</td><td><a href="https://genshin.hoyoverse.com/en/gift?code=ABC123">ABC123</a></td></tr>';
+  const active = parseLivestreamHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Valid until: December 20, 2026 at 12:00 PM UTC</p>
+  `, now);
+  assert.equal(active.codes.codesStatus, 'active');
+  assert.equal(active.codes.codesExpiresISO, '2026-12-20T12:00:00Z');
+  assert.equal(active.codes.codesTotalReward, '60 Primogems');
+  assert.deepEqual(Array.from(active.codes.livestreamCodes, (code) => code.code), ['ABC123']);
+
+  const unknown = parseLivestreamHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Status: Active</p>
+  `, now);
+  assert.equal(unknown.codes.codesStatus, 'unverified');
+  assert.deepEqual(Array.from(unknown.codes.livestreamCodes), []);
+  assert.equal(unknown.codes.codesExpiresISO, '');
+
+  const expired = parseLivestreamHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Status: Expired</p>
+  `, now);
+  assert.equal(expired.codes.codesStatus, 'expired');
+  assert.deepEqual(Array.from(expired.codes.livestreamCodes), []);
+  assert.equal(expired.codes.codesExpiresISO, '');
+
+  const contradictory = parseLivestreamHtml(`
+    <h1>Genshin Impact 7.3 Livestream Codes</h1>
+    ${row}
+    <p>Status: Expired</p>
+    <p>Valid until: December 20, 2026 at 12:00 PM UTC</p>
+  `, now);
+  assert.equal(contradictory.codes.codesStatus, 'expired');
+  assert.equal(contradictory.codes.codesExpiresISO, '');
+  assert.deepEqual(Array.from(contradictory.codes.livestreamCodes), []);
+
+  const emptyListing = parseLivestreamHtml('<h1>Genshin Impact 7.4 Livestream Countdown</h1>', now);
+  assert.equal(emptyListing.codes.codesStatus, 'unverified');
+  assert.deepEqual(Array.from(emptyListing.codes.livestreamCodes), []);
+});
+
 test('worker maintenance feed leaves an unpublished end and duration blank', () => {
   const maintenance = parseMaintenanceHtml(`
     <h1>Genshin Impact 7.4 Maintenance Countdown</h1>
