@@ -676,15 +676,65 @@ test('Skirk roadmap reflects the crowned Burst and adds account-based squad upgr
   assert.match(core, /skirk-talents-tag'\)\.textContent = 'Talents ' \+ talentLabel/);
 });
 
-test('the wish archive table keeps totals aligned and scrolls rather than crushing book columns', () => {
+test('the wish archive table fits each book page without horizontal scrolling', () => {
   assert.match(html, /class="wish-table wish-table--era" aria-label="Major version cycle wish totals"/);
+  assert.match(html, /title="Number of 42-day patches" aria-label="Number of 42-day patches">Patch<\/th>/);
   assert.match(core, /\{ t: 'Selected Total \(Est\. Wishes\)', span: 2, label: true \}/);
   assert.match(core, /if \(v\.span\) td\.colSpan = v\.span/);
-  assert.match(genshinCss, /#wpanel-overall \.wish-src-table-wrap\{[\s\S]*?overflow-x:auto !important/);
-  assert.match(genshinCss, /#wpanel-overall \.wish-table\{ min-width:644px !important; \}/);
+  const layoutStart = genshinCss.indexOf('/* Wish Planner spread and archive tables: fit the book pages without horizontal scrolling. */');
+  const layoutEnd = genshinCss.indexOf('/* Skirk squad snapshot now reflects the synced showcase and the live DPS model. */', layoutStart);
+  const wishLayout = genshinCss.slice(layoutStart, layoutEnd);
+
+  assert.ok(layoutStart >= 0 && layoutEnd > layoutStart, 'wish spread layout overrides are present');
+  assert.match(wishLayout, /overflow-x:hidden !important/);
+  assert.doesNotMatch(wishLayout, /overflow-x:auto|min-width:\s*(?:460|644)px/);
+  assert.match(wishLayout, /table-layout:fixed !important;\s*width:100% !important;\s*min-width:0 !important/);
+  assert.match(wishLayout, /#wpanel-patch \.wish-table td:nth-child\(6\),[\s\S]*?width:14% !important/);
+  assert.match(wishLayout, /#wpanel-patch \.wish-source-name,[\s\S]*?white-space:normal !important;[\s\S]*?overflow-wrap:anywhere/);
+  assert.match(wishLayout, /#wpanel-patch \.wish-cat-pill,[\s\S]*?max-width:100%;[\s\S]*?font-size:7\.2px !important/);
+  assert.match(core, /tdN\.className = 'wish-source-name';[\s\S]*?tdN\.title = s\.name/);
+  assert.match(core, /pill\.textContent = s\.cat;\s*pill\.title = s\.cat/);
+  assert.match(wishLayout, /#wpanel-overall \.wish-table th:nth-child\(4\),[\s\S]*?width:12% !important/);
+  assert.match(wishLayout, /#wpanel-overall \.wish-era-title,[\s\S]*?white-space:normal !important;[\s\S]*?overflow-wrap:anywhere/);
+  assert.match(core, /sm\.title = sm\.textContent/);
+  assert.match(wishLayout, /tfoot td\.wish-total-label,[\s\S]*?width:36% !important;[\s\S]*?text-align:left !important/);
+  assert.match(baseCss, /#wpanel-patch \.wish-table,\s*#wpanel-overall \.wish-table\{table-layout:fixed !important;width:100% !important;min-width:0 !important\}/);
+  assert.match(baseCss, /#wpanel-patch \.wish-src-table-wrap, #wpanel-overall \.wish-src-table-wrap\{overflow-x:hidden !important\}/);
   assert.match(genshinCss, /@media \(max-width:1020px\)[\s\S]*?#wpanel-overall:not\(\[hidden\]\)\{ grid-template-columns:minmax\(0,1fr\) !important; \}/);
-  assert.match(genshinCss, /#wpanel-overall \.wish-table tfoot td\.wish-total-label\{[\s\S]*?text-align:left !important/);
   assert.match(genshinCss, /#era-compare-chart \.wchart-row\{[\s\S]*?minmax\(0,1fr\)/);
+});
+
+test('Wish Planner puts estimate toggles before disclosures and keeps the rules link readable in Dawn', () => {
+  const plannerStart = html.indexOf('<div class="wish-panel" id="wpanel-planner"');
+  const plannerEnd = html.indexOf('<!-- TAB 2: By Patch Breakdown -->', plannerStart);
+  const planner = html.slice(plannerStart, plannerEnd);
+  const controlsAt = planner.indexOf('<div class="wfield-checks">');
+  const forecastDisclosureAt = planner.indexOf('<details class="wish-disclosure wish-disclosure--forecast">');
+  const wishLayout = genshinCss.slice(
+    genshinCss.indexOf('/* Wish Planner spread and archive tables: fit the book pages without horizontal scrolling. */'),
+    genshinCss.indexOf('/* Skirk squad snapshot now reflects the synced showcase and the live DPS model. */')
+  );
+
+  assert.ok(plannerStart >= 0 && plannerEnd > plannerStart, 'planner markup is present');
+  assert.ok(controlsAt >= 0 && forecastDisclosureAt > controlsAt, 'primary estimate toggles precede the long forecast note');
+  assert.match(planner, /<details class="wish-disclosure wish-disclosure--forecast">\s*<summary>Forecast assumptions &amp; privacy<\/summary>/);
+  assert.match(planner, /<details class="wish-disclosure wish-disclosure--odds">\s*<summary>Odds model &amp; limitations<\/summary>/);
+  assert.match(planner, /<option value="now"[^>]*>Now · 0d<\/option>/);
+  assert.match(planner, /<option value="2p"[^>]*>2 patches · 84d<\/option>/);
+  assert.match(planner, /<option value="3p"[^>]*>3 patches · 126d<\/option>/);
+  assert.match(planner, /<option value="char"[^>]*aria-label="Character Event Wish; hard pity at 90">Character · 90 max<\/option>/);
+  assert.match(planner, /<option value="full"[^>]*aria-label="Full clear; Abyss 36 stars, Theater Act 10, Stygian Stage 3">Full · 36★<\/option>/);
+  assert.match(planner, /<span id="pk-pity-breakdown-compact" aria-hidden="true">0 pulls \+ 0 pity<\/span>/);
+  assert.match(planner, /<span class="sr-only" id="pk-pity-breakdown-accessible">0 projected pulls plus 0 starting pity; pity resets at each 5-Star\.<\/span>/);
+  assert.match(planner, /id="wish-autosync-note"[\s\S]*?Balance and pity are manual and saved locally/);
+  assert.match(planner, /id="wish-odds-note"[\s\S]*?<a class="wish-odds-link" href="https:\/\/genshin\.hoyoverse\.com\/en\/news\/detail\/125274"/);
+  assert.doesNotMatch(planner, /<details[^>]*\sopen(?:\s|>)/);
+  assert.match(wishLayout, /html\[data-theme="dawn"\] #wpanel-planner \.wish-odds-link:is\(:link, :visited, :hover, :active, :focus\)/);
+  assert.match(wishLayout, /color:#174b7d !important/);
+  assert.match(wishLayout, /#wpanel-planner \.wish-disclosure > summary[\s\S]*?min-height:28px/);
+  assert.match(wishLayout, /#wpanel-planner \.wish-disclosure > summary:focus-visible[\s\S]*?outline:2px solid #174b7d/);
+  assert.match(wishLayout, /#advpane-8:not\(\[hidden\]\) #wpanel-planner \.wfield-checks[\s\S]*?margin:2px 0 0 !important/);
+  assert.ok(contrastRatio('#174b7d', '#f8f3e8') >= 4.5, 'the light-theme link color meets WCAG AA on the planner disclosure surface');
 });
 
 test('wish planner labels projections and odds honestly and discloses archive normalization', () => {
@@ -698,14 +748,23 @@ test('wish planner labels projections and odds honestly and discloses archive no
   assert.match(html, /Estimated pity-based acquisition odds/);
   assert.match(html, /do not simulate Capturing Radiance/);
   assert.match(html, /path points expire when the weapon banner changes/i);
-  assert.match(core, /Not Guaranteed \(37\.5% target on next 5-Star\)/);
+  assert.match(core, /Not Guaranteed \(37\.5% target\)/);
+  assert.match(core, /37\.5% target chance on the next 5-Star/);
+  assert.match(core, /notGuaranteedOption\.setAttribute\('aria-label', notGuaranteedOption\.title\)/);
+  assert.match(core, /guaranteedOption\.setAttribute\('aria-label', guaranteedOption\.title\)/);
+  assert.match(core, /pity resets at each 5-Star/);
+  assert.match(core, /compactBreakdown\.textContent = `\$\{fmtNum\(curW\)\} pulls \+ \$\{inp\.pity\} pity`/);
+  assert.match(core, /accessibleBreakdown\.textContent = `\$\{fmtNum\(curW\)\} projected pulls plus \$\{inp\.pity\} starting pity; pity resets at each 5-Star\.`/);
   assert.match(core, /function computeEstimatedPityOdds\(/);
   assert.doesNotMatch(core, /function computeExactPityOdds\(/);
   assert.match(core, /function getCommunityListedCodePrimogems\(/);
   assert.match(core, /horizons\.bannerDateIsEstimated/);
   assert.match(core, /horizons\.fullPatchDateIsEstimated/);
-  assert.match(html, /option value="phase1" id="wi-opt-p1">Through Current Version Phase 1/);
-  assert.match(html, /option value="fullpatch" id="wi-opt-full" selected>Through Full Current Version/);
+  assert.match(html, /option value="phase1" id="wi-opt-p1"[^>]*>Current Phase 1/);
+  assert.match(html, /option value="fullpatch" id="wi-opt-full" selected[^>]*>Full Current Version/);
+  assert.match(core, /setHorizonOption\([\s\S]*?`Full v\$\{currentVersionLabel\} · \$\{fullEstimate\}\$\{fullLeft\}d`/);
+  assert.match(core, /option\.title = description/);
+  assert.match(core, /option\.setAttribute\('aria-label', description\)/);
   assert.match(core, /patchId: String\(CONFIG\.currentVersion \|\| CONFIG\.wishPatches/);
   assert.doesNotMatch(core, /73p1|73full/);
   assert.match(core, /String\(codesData\?\.codesStatus \|\| ''\)\.toLowerCase\(\) !== 'active'/);

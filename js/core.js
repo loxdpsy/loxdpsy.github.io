@@ -3107,15 +3107,38 @@
       const fullEndIso = horizons.fullPatchEndISO;
       const p1Left = curBannerDays;
       const fullLeft = horizons.fullPatchDays;
-      if ($('wi-opt-cur')) $('wi-opt-cur').textContent = Number.isFinite(Date.parse(currentBannerEndIso))
-        ? `Until Banner Change (${horizons.bannerDateIsEstimated ? 'Estimated · ' : ''}${curBannerDays}d left)`
-        : 'Until Banner Change (date TBA)';
-      if ($('wi-opt-p1')) $('wi-opt-p1').textContent = Number.isFinite(Date.parse(p1EndIso))
-        ? `Through v${currentVersionLabel} Phase 1 (${horizons.bannerDateIsEstimated ? 'Estimated · ' : ''}${p1Left}d left)`
-        : `Through v${currentVersionLabel} Phase 1 (date TBA)`;
-      if ($('wi-opt-full')) $('wi-opt-full').textContent = Number.isFinite(Date.parse(fullEndIso))
-        ? `Through Full v${currentVersionLabel} (${horizons.fullPatchDateIsEstimated ? 'Estimated · ' : ''}${fullLeft}d left)`
-        : `Through Full v${currentVersionLabel} (date TBA)`;
+      const setHorizonOption = (id, label, description) => {
+        const option = $(id);
+        if (!option) return;
+        option.textContent = label;
+        option.title = description;
+        option.setAttribute('aria-label', description);
+      };
+      const bannerHorizonKnown = Number.isFinite(Date.parse(currentBannerEndIso));
+      const fullHorizonKnown = Number.isFinite(Date.parse(fullEndIso));
+      const bannerEstimate = horizons.bannerDateIsEstimated ? '~' : '';
+      const fullEstimate = horizons.fullPatchDateIsEstimated ? '~' : '';
+      setHorizonOption(
+        'wi-opt-cur',
+        bannerHorizonKnown ? `Banner end · ${bannerEstimate}${curBannerDays}d` : 'Banner end · TBA',
+        bannerHorizonKnown
+          ? `Until banner change (${horizons.bannerDateIsEstimated ? 'estimated, ' : ''}${curBannerDays} days left)`
+          : 'Until banner change; date to be announced'
+      );
+      setHorizonOption(
+        'wi-opt-p1',
+        bannerHorizonKnown ? `v${currentVersionLabel} P1 · ${bannerEstimate}${p1Left}d` : `v${currentVersionLabel} P1 · TBA`,
+        bannerHorizonKnown
+          ? `Through v${currentVersionLabel} Phase 1 (${horizons.bannerDateIsEstimated ? 'estimated, ' : ''}${p1Left} days left)`
+          : `Through v${currentVersionLabel} Phase 1; date to be announced`
+      );
+      setHorizonOption(
+        'wi-opt-full',
+        fullHorizonKnown ? `Full v${currentVersionLabel} · ${fullEstimate}${fullLeft}d` : `Full v${currentVersionLabel} · TBA`,
+        fullHorizonKnown
+          ? `Through full v${currentVersionLabel} (${horizons.fullPatchDateIsEstimated ? 'estimated, ' : ''}${fullLeft} days left)`
+          : `Through full v${currentVersionLabel}; date to be announced`
+      );
 
       // Auto-sum ONLY active/upcoming un-ended events from CONFIG.versionEvents between now and target date
       const countEventsPrimos = (untilIso) => {
@@ -3233,13 +3256,21 @@
       const pityLabel = $('wi-pity-label');
       if (pityLabel) pityLabel.textContent = `Current Pity (0–${hard - 1})`;
       const notGuaranteedOption = $('wi-status-not-guaranteed');
-      if (notGuaranteedOption) notGuaranteedOption.textContent = isWeap
-        ? 'Not Guaranteed (37.5% target on next 5-Star)'
-        : 'Not Guaranteed (50 / 50 base)';
+      if (notGuaranteedOption) {
+        notGuaranteedOption.textContent = isWeap ? 'Not Guaranteed (37.5% target)' : 'Not Guaranteed (50/50)';
+        notGuaranteedOption.title = isWeap
+          ? 'Not Guaranteed (37.5% target chance on the next 5-Star)'
+          : 'Not Guaranteed (50/50 base chance)';
+        notGuaranteedOption.setAttribute('aria-label', notGuaranteedOption.title);
+      }
       const guaranteedOption = $('wi-status-guaranteed');
-      if (guaranteedOption) guaranteedOption.textContent = isWeap
-        ? 'Epitomized Path Point Active (Next 5-Star Target)'
-        : 'Featured Character Guaranteed (Next 5-Star)';
+      if (guaranteedOption) {
+        guaranteedOption.textContent = isWeap ? 'Epitomized Path Active' : 'Featured Guaranteed';
+        guaranteedOption.title = isWeap
+          ? 'Epitomized Path point active; the next 5-Star is the chosen weapon'
+          : 'Featured character guaranteed on the next 5-Star';
+        guaranteedOption.setAttribute('aria-label', guaranteedOption.title);
+      }
 
       if ($('wish-ref-soft-value')) $('wish-ref-soft-value').textContent = `Pull ${soft}`;
       if ($('wish-ref-soft-note')) $('wish-ref-soft-note').textContent = isWeap
@@ -3261,7 +3292,14 @@
       if ($('pk-total-wishes')) $('pk-total-wishes').textContent = fmtNum(curW);
       if ($('pk-total-primos')) $('pk-total-primos').textContent = `${fmtNum(curP)} Primos`;
       if ($('pk-eff-pity')) $('pk-eff-pity').textContent = fmtNum(effPity);
-      if ($('pk-pity-breakdown')) $('pk-pity-breakdown').textContent = `${fmtNum(curW)} projected pulls + ${inp.pity} starting pity · resets at each 5-Star`;
+      if ($('pk-pity-breakdown')) {
+        const pityBreakdown = `${fmtNum(curW)} projected pulls + ${inp.pity} starting pity; pity resets at each 5-Star`;
+        const compactBreakdown = $('pk-pity-breakdown-compact');
+        const accessibleBreakdown = $('pk-pity-breakdown-accessible');
+        if (compactBreakdown) compactBreakdown.textContent = `${fmtNum(curW)} pulls + ${inp.pity} pity`;
+        if (accessibleBreakdown) accessibleBreakdown.textContent = `${fmtNum(curW)} projected pulls plus ${inp.pity} starting pity; pity resets at each 5-Star.`;
+        $('pk-pity-breakdown').title = pityBreakdown;
+      }
       if ($('pk-income-wishes')) $('pk-income-wishes').textContent = `+${fmtNum(incW)}`;
       if ($('pk-saved-wishes')) $('pk-saved-wishes').textContent = `${fmtNum(savedWishes)} saved now`;
 
@@ -3277,11 +3315,11 @@
       const verdict = $('planner-verdict');
       if (verdict) {
         if (needForGuar === 0) {
-          verdict.textContent = `Current savings plus projected income cover the selected banner/path's worst-case target guarantee (${guarTarget} pulls from zero pity), with ${effPity - guarTarget} pulls to spare.`;
+          verdict.textContent = `Target guarantee covered (${guarTarget}); ${effPity - guarTarget} pulls to spare.`;
         } else if (effPity >= soft) {
-          verdict.textContent = `Your budget reaches the estimated soft-pity range for a 5-Star (about pull ${soft}). Need ${needForGuar} more pulls for the worst-case target guarantee (${guarTarget}).`;
+          verdict.textContent = `Soft pity reached (~pull ${soft}). ${needForGuar} more for the worst-case target (${guarTarget}).`;
         } else {
-          verdict.textContent = `Need ${soft - effPity} more pulls to reach the estimated soft-pity range (about pull ${soft}), or ${needForGuar} more for the worst-case target guarantee (${guarTarget}).`;
+          verdict.textContent = `Need ${soft - effPity} to soft pity (~${soft}) and ${needForGuar} to worst-case target (${guarTarget}).`;
         }
       }
 
@@ -3398,11 +3436,14 @@
           tdC.appendChild(cb);
 
           const tdN = document.createElement('td');
+          tdN.className = 'wish-source-name';
           tdN.textContent = s.name;
+          tdN.title = s.name;
           const tdCat = document.createElement('td');
           const pill = document.createElement('span');
           pill.className = 'wish-cat-pill';
           pill.textContent = s.cat;
+          pill.title = s.cat;
           tdCat.appendChild(pill);
           const tdP = document.createElement('td');
           tdP.className = 'num';
@@ -3536,13 +3577,17 @@
           tdC.appendChild(cb);
 
           const tdL = document.createElement('td');
+          tdL.className = 'wish-era-label';
           const st = document.createElement('strong');
+          st.className = 'wish-era-title';
           st.textContent = era.label;
           tdL.appendChild(st);
           const sm = document.createElement('div');
+          sm.className = 'wish-era-meta';
           sm.style.fontSize = '11px';
           sm.style.color = 'var(--mute)';
           sm.textContent = `${era.range} · ${era.note}`;
+          sm.title = sm.textContent;
           tdL.appendChild(sm);
 
           const numCell = (txt) => { const td = document.createElement('td'); td.className = 'num'; td.textContent = txt; return td; };
