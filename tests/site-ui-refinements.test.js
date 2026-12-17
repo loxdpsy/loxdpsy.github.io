@@ -2,11 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const refinements = fs.readFileSync(path.join(root, 'css', 'ui-refinements.css'), 'utf8');
 const baseCss = fs.readFileSync(path.join(root, 'css', 'base.css'), 'utf8');
+const heroDashboardCss = fs.readFileSync(path.join(root, 'css', 'hero-dashboard.css'), 'utf8');
 const genshinCss = fs.readFileSync(path.join(root, 'css', 'genshin.css'), 'utf8');
 const pagesCss = fs.readFileSync(path.join(root, 'css', 'pages.css'), 'utf8');
 const atlasCss = fs.readFileSync(path.join(root, 'css', 'atlas-bento.css'), 'utf8');
@@ -99,6 +101,37 @@ test('Genshin hero copy stays local while all shared page tabs remain intact', (
   for (const page of ['GENSHIN', 'SKIRK', 'ASTA', 'DON TOLIVER', 'ETHEREALMBER']) assert.match(tabs, new RegExp(page));
 });
 
+test('Genshin hero metadata is a responsive, accessible status dashboard', () => {
+  const heroStart = html.indexOf('<section class="hero" id="top"');
+  const heroEnd = html.indexOf('<!-- Primary Organization: Etherealmber -->', heroStart);
+  const hero = html.slice(heroStart, heroEnd);
+
+  assert.match(html, /<link rel="stylesheet" href="css\/hero-dashboard\.css\?v=1">/);
+  assert.match(hero, /<dt>[^<]*<span class="dot"[^>]*><\/span> Current Patch<\/dt>\s*<dd id="meta-patch">/);
+  assert.match(hero, /<dd id="meta-stream" class="hfact__countdowns" role="list" aria-label="Next countdowns">/);
+  assert.match(hero, /<dt>[^<]*<span class="dot dot--teal"[^>]*><\/span> Region<\/dt>\s*<dd id="meta-region">/);
+  assert.match(heroDashboardCss, /grid-template-columns:\s*minmax\(0, \.88fr\) minmax\(0, \.88fr\) minmax\(0, 1\.72fr\) minmax\(0, \.88fr\)/);
+  assert.match(heroDashboardCss, /\.hero__meta \.hfact\s*\{[\s\S]*?min-height:\s*118px/);
+  assert.match(heroDashboardCss, /\.hfact__countdown-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+  assert.match(heroDashboardCss, /\.hfact__countdown-tag--pending/);
+  assert.match(heroDashboardCss, /@media \(max-width: 860px\)[\s\S]*?\.hero__meta \.hfact:nth-child\(3\)/);
+});
+
+test('the document title tracks the configured Genshin version across page chrome updates', () => {
+  const start = chromeJs.indexOf('function getGenshinPageTitle(');
+  const end = chromeJs.indexOf('function getPageTitle(', start);
+  assert.ok(start >= 0 && end > start, 'Genshin page-title formatter exists');
+  const formatter = chromeJs.slice(start, end);
+  const title = vm.runInNewContext(`${formatter}\ngetGenshinPageTitle({ currentVersion: '7.4' });`);
+
+  assert.equal(title, 'Хайтэм? · Genshin Impact Live Station (v7.4)');
+  assert.match(html, /<title>Хайтэм\? · Genshin Impact Live Station \(v7\.3\)<\/title>/);
+  assert.match(chromeJs, /document\.title = getPageTitle\(key, meta\)/);
+  assert.match(chromeJs, /document\.title = getPageTitle\(k, meta\)/);
+  assert.match(chromeJs, /window\.__syncGenshinTitle = function syncGenshinTitle\(\)/);
+  assert.match(core, /window\.__syncGenshinTitle\(\)/);
+});
+
 test('the shared Cyrillic header wordmark stays constant while its active page label changes', () => {
   const pageChrome = chromeJs.slice(chromeJs.indexOf('const PAGE_CHROME'), chromeJs.indexOf('window.__syncThemeLabels'));
   for (const page of ['skirk', 'asta', 'dontoliver', 'etherealmber']) {
@@ -177,7 +210,7 @@ test('Genshin countdowns honor an early server reopening and identify the active
   assert.match(core, /function hasActiveWishBanner\(/);
   assert.match(core, /early\\s\+server\\s\+reopening/i);
   assert.match(core, /const bannerLive = targetEnded && !scheduleUnconfirmed && hasActiveWishBanner\(nowMs\)/);
-  assert.ok(core.includes('active.push(`v${bannerVersion} Banners live`)'));
+  assert.ok(core.includes("active.push(makeItem(`${bannerLabel}`, 'Live now', { state: 'live' }))"));
   assert.match(html, /id="banner-live-banner"[^>]*role="status"/);
   assert.match(html, /maintenanceEndISO:\s*""/);
   assert.match(html, /maintenanceNote:\s*"[^"]*end time is unpublished; no duration is assumed/i);
@@ -652,6 +685,31 @@ test('the wish archive table keeps totals aligned and scrolls rather than crushi
   assert.match(genshinCss, /@media \(max-width:1020px\)[\s\S]*?#wpanel-overall:not\(\[hidden\]\)\{ grid-template-columns:minmax\(0,1fr\) !important; \}/);
   assert.match(genshinCss, /#wpanel-overall \.wish-table tfoot td\.wish-total-label\{[\s\S]*?text-align:left !important/);
   assert.match(genshinCss, /#era-compare-chart \.wchart-row\{[\s\S]*?minmax\(0,1fr\)/);
+});
+
+test('wish planner labels projections and odds honestly and discloses archive normalization', () => {
+  assert.match(html, /Forecast &middot; Balance Is Manual/);
+  assert.match(html, /<strong>Forecast rules:<\/strong> Balance and pity are manual and saved locally/);
+  assert.match(html, /Only community-listed active codes with a future expiry are counted, assuming they are unredeemed/);
+  assert.match(html, /HoYoverse redemption is not independently verified/);
+  assert.match(html, /Custom and 2\/3-patch windows use planning estimates of about 5,100 event\/quest Primogems and up to 2,250 endgame Primogems per 42 days/);
+  assert.match(html, /Profile mode linearly scales assumed maxima of 800 Abyss, 1,000 Theater, and 450 Stygian Primogems/);
+  assert.match(html, /Welkin\/BP add-ons normalize every patch to 42 days/);
+  assert.match(html, /Estimated pity-based acquisition odds/);
+  assert.match(html, /do not simulate Capturing Radiance/);
+  assert.match(html, /path points expire when the weapon banner changes/i);
+  assert.match(core, /Not Guaranteed \(37\.5% target on next 5-Star\)/);
+  assert.match(core, /function computeEstimatedPityOdds\(/);
+  assert.doesNotMatch(core, /function computeExactPityOdds\(/);
+  assert.match(core, /function getCommunityListedCodePrimogems\(/);
+  assert.match(core, /horizons\.bannerDateIsEstimated/);
+  assert.match(core, /horizons\.fullPatchDateIsEstimated/);
+  assert.match(html, /option value="phase1" id="wi-opt-p1">Through Current Version Phase 1/);
+  assert.match(html, /option value="fullpatch" id="wi-opt-full" selected>Through Full Current Version/);
+  assert.match(core, /patchId: String\(CONFIG\.currentVersion \|\| CONFIG\.wishPatches/);
+  assert.doesNotMatch(core, /73p1|73full/);
+  assert.match(core, /String\(codesData\?\.codesStatus \|\| ''\)\.toLowerCase\(\) !== 'active'/);
+  assert.match(core, /expiryMs <= nowMs/);
 });
 
 test('tapping a Skirk squad card opens the tapped teammate’s synced character sheet', () => {

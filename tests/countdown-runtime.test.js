@@ -26,6 +26,9 @@ function extractFunction(name) {
 
 const versionsSource = extractFunction('renderVersions');
 const maintenanceSource = extractFunction('renderMaintenanceTick');
+const communityActiveCodesSource = extractFunction('getCommunityActiveCodeEntries');
+const renderCodesSource = extractFunction('renderCodes');
+const codesTickSource = extractFunction('renderCodesTick');
 const bannerTickSource = extractFunction('renderBannerTick');
 const livestreamTickSource = extractFunction('renderLivestreamTick');
 const heroCountdownSource = extractFunction('updateHeroNextCountdown');
@@ -48,11 +51,31 @@ class MockClassList {
 
 class MockElement {
   constructor() {
-    this.textContent = '';
+    this._textContent = '';
+    this.children = [];
+    this.className = '';
     this.classList = new MockClassList();
     this.style = {};
     this.hidden = false;
     this.attributes = new Map();
+    this.eventListeners = new Map();
+  }
+  get textContent() {
+    return this.children.length ? this.children.map((child) => child.textContent).join('') : this._textContent;
+  }
+  set textContent(value) {
+    this._textContent = String(value ?? '');
+    this.children = [];
+  }
+  appendChild(child) {
+    this.children.push(child);
+    this._textContent = '';
+    return child;
+  }
+  addEventListener(type, listener) { this.eventListeners.set(type, listener); }
+  replaceChildren(...children) {
+    this.children = children;
+    this._textContent = '';
   }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
 }
@@ -120,7 +143,7 @@ async function hydrateWorkerCountdowns(CONFIG, data) {
     tickAll: () => { calls.tick++; }
   });
   await vm.runInContext(
-    `${reconcileMaintenanceSource}\n${hydrateCountdownsSource}\nhydrateCountdownsFromWorker();`,
+    `${reconcileMaintenanceSource}\n${communityActiveCodesSource}\n${hydrateCountdownsSource}\nhydrateCountdownsFromWorker();`,
     context,
     { filename: 'hydrateCountdownsFromWorker.test.js' }
   );
@@ -189,6 +212,52 @@ function renderMaintenance(nowISO, CONFIG) {
     pad2: (value) => String(Math.floor(Number(value) || 0)).padStart(2, '0')
   });
   vm.runInContext(`${maintenanceSource}\nrenderMaintenanceTick();`, context, { filename: 'renderMaintenanceTick.test.js' });
+  return elements;
+}
+
+function renderCodesTick(nowISO, CONFIG) {
+  const ids = [
+    'codes-panel', 'codes-status-badge', 'codes-status-text', 'codes-list', 'copy-all-codes-btn',
+    'codes-valid-until', 'codes-timer', 'codes-ended-text'
+  ];
+  const elements = new Map(ids.map((id) => [id, new MockElement()]));
+  const context = vm.createContext({
+    CONFIG,
+    Date: fixedDate(nowISO),
+    $: (id) => elements.get(id) || null,
+    document: {
+      createElement: () => new MockElement(),
+      createTextNode: (text) => { const node = new MockElement(); node.textContent = text; return node; }
+    },
+    fmtLocalDateTime: (iso) => new Date(iso).toISOString(),
+    pad2: (value) => String(Math.floor(Number(value) || 0)).padStart(2, '0')
+  });
+  vm.runInContext(`${communityActiveCodesSource}\n${codesTickSource}\nrenderCodesTick();`, context, { filename: 'renderCodesTick.test.js' });
+  return elements;
+}
+
+function renderCodesList(nowISO, CONFIG) {
+  const ids = ['codes-list', 'codes-title', 'codes-reward-total', 'codes-aired'];
+  const elements = new Map(ids.map((id) => [id, new MockElement()]));
+  const copied = [];
+  const toasts = [];
+  let tickCalls = 0;
+  const context = vm.createContext({
+    CONFIG,
+    Date: fixedDate(nowISO),
+    $: (id) => elements.get(id) || null,
+    document: { createElement: () => new MockElement() },
+    fmtLocalDateTime: (iso) => new Date(iso).toISOString(),
+    decodeHtmlEntities: (text) => String(text),
+    copyTextSafe: async (text) => { copied.push(text); },
+    showToast: (message) => { toasts.push(message); },
+    renderCodesTick: () => { tickCalls++; },
+    setTimeout: () => {}
+  });
+  vm.runInContext(`${communityActiveCodesSource}\n${renderCodesSource}\nrenderCodes();`, context, { filename: 'renderCodes.test.js' });
+  elements.copied = copied;
+  elements.toasts = toasts;
+  elements.tickCalls = () => tickCalls;
   return elements;
 }
 
@@ -376,6 +445,144 @@ test('worker API hydration maps raw countdown fields and confidence notes into t
   assert.match(stamp.textContent, /Live \(UTC:/);
 });
 
+test('worker hydration clears stale code rows when an explicit expired state has an empty list', async () => {
+  const config = {
+    enkaWorkerUrl: 'https://worker.example',
+    livestreamCodes: [{ code: 'STALECODE1', rewards: 'Primogem ×60' }],
+    codesStatus: 'active', codesExpiresISO: '2026-12-30T00:00:00Z',
+    codesAiredISO: '2026-12-01T00:00:00Z'
+  };
+  const data = {
+    codes: {
+      codesHeading: 'Version 7.3 Livestream Codes', codesTotalReward: 'No active codes',
+      codesStatus: 'expired', codesExpiresISO: '', codesAiredISO: '', livestreamCodes: []
+    },
+    updatedAt: '2026-12-05T12:00:00Z'
+  };
+  const { CONFIG, calls } = await hydrateWorkerCountdowns(config, data);
+  assert.deepEqual(CONFIG.livestreamCodes, []);
+  assert.equal(CONFIG.codesStatus, 'expired');
+  assert.equal(CONFIG.codesExpiresISO, '');
+  assert.equal(CONFIG.codesAiredISO, '');
+  assert.equal(calls.renderCodes, 1);
+  assert.equal(calls.tick, 1);
+});
+
+test('worker hydration clears stale code rows when a refreshed listing is empty but has no status', async () => {
+  const config = {
+    enkaWorkerUrl: 'https://worker.example',
+    livestreamCodes: [{ code: 'STALECODE1', rewards: 'Primogem ×60' }],
+    codesStatus: 'active', codesTotalReward: '60 Primogems',
+    codesExpiresISO: '2026-12-30T00:00:00Z'
+  };
+  const data = {
+    codes: {
+      codesHeading: 'Livestream Codes', codesTotalReward: '300 Primogems',
+      codesExpiresISO: '2026-12-30T00:00:00Z', livestreamCodes: []
+    },
+    updatedAt: '2026-12-05T12:00:00Z'
+  };
+  const { CONFIG } = await hydrateWorkerCountdowns(config, data);
+  assert.deepEqual(CONFIG.livestreamCodes, []);
+  assert.equal(CONFIG.codesStatus, 'unverified');
+  assert.equal(CONFIG.codesTotalReward, 'No active community listing');
+});
+
+test('code list renderer refuses to show, count, or copy without a valid active community listing and future expiry', async () => {
+  const nowISO = '2026-12-05T12:00:00Z';
+  const unverified = renderCodesList(nowISO, {
+    codesStatus: 'unverified', codesExpiresISO: '', codesHeading: 'Community Codes', codesTotalReward: '300 Primogems',
+    livestreamCodes: [{ code: 'STALECODE1', rewards: 'Primogem ×60' }]
+  });
+  assert.equal(unverified.get('codes-list').hidden, true);
+  assert.equal(unverified.get('codes-list').children.length, 0);
+  assert.equal(unverified.get('codes-reward-total').textContent, 'No active community listing');
+  assert.match(unverified.get('codes-aired').textContent, /community listing/i);
+  assert.match(unverified.get('codes-aired').textContent, /not independently verified/i);
+
+  const missingStatus = renderCodesList(nowISO, {
+    codesExpiresISO: '2026-12-08T12:00:00Z',
+    livestreamCodes: [{ code: 'STALECODE1', rewards: 'Primogem ×60' }]
+  });
+  assert.equal(missingStatus.get('codes-list').hidden, true);
+  assert.equal(missingStatus.get('codes-list').children.length, 0);
+
+  const activeConfig = {
+    codesStatus: 'active', codesExpiresISO: '2026-12-08T12:00:00Z', codesTotalReward: '60 Primogems',
+    livestreamCodes: [{ code: 'FUTURE01', rewards: 'Primogem ×60' }]
+  };
+  const active = renderCodesList(nowISO, activeConfig);
+  assert.equal(active.get('codes-list').hidden, false);
+  assert.equal(active.get('codes-list').children.length, 1);
+  assert.equal(active.get('codes-reward-total').textContent, '60 Primogems');
+  assert.equal(active.get('codes-list').children[0].children[1].children[1].href,
+    'https://genshin.hoyoverse.com/en/gift?code=FUTURE01');
+
+  activeConfig.codesExpiresISO = '2026-12-05T11:59:00Z';
+  await active.get('codes-list').children[0].children[1].children[0].eventListeners.get('click')();
+  assert.deepEqual(active.copied, [], 'an item copy is blocked as soon as the listed expiry has passed');
+  assert.match(active.toasts[0], /no longer has a community-listed active status/i);
+  assert.equal(active.tickCalls(), 1);
+
+  const invalid = renderCodesList(nowISO, {
+    codesStatus: 'active', codesExpiresISO: '2026-12-08T12:00:00Z', codesTotalReward: '999 Primogems',
+    livestreamCodes: [{ code: 'INVALID-CODE', rewards: '999 Primogems' }]
+  });
+  assert.equal(invalid.get('codes-list').hidden, true);
+  assert.equal(invalid.get('codes-list').children.length, 0);
+  assert.equal(invalid.get('codes-reward-total').textContent, 'No active community listing');
+});
+
+test('code countdown fails closed without community-listed active status and a future expiry', () => {
+  const nowISO = '2026-12-05T12:00:00Z';
+  const unknown = renderCodesTick(nowISO, {
+    codesStatus: 'unverified', codesExpiresISO: '',
+    livestreamCodes: [{ code: 'STALECODE1', rewards: 'Primogem ×60' }]
+  });
+  assert.equal(unknown.get('codes-panel').classList.contains('is-unverified'), true);
+  assert.equal(unknown.get('codes-status-text').textContent, 'Unverified');
+  assert.equal(unknown.get('codes-list').hidden, true);
+  assert.equal(unknown.get('copy-all-codes-btn').hidden, true);
+  assert.match(unknown.get('codes-ended-text').textContent, /validity could not be substantiated/i);
+
+  const legacyUnknown = renderCodesTick(nowISO, {
+    codesExpiresISO: '', livestreamCodes: [{ code: 'STALECODE1', rewards: 'Primogem ×60' }]
+  });
+  assert.equal(legacyUnknown.get('codes-status-text').textContent, 'Unverified');
+  assert.equal(legacyUnknown.get('codes-list').hidden, true);
+
+  const active = renderCodesTick(nowISO, {
+    codesStatus: 'active', codesExpiresISO: '2026-12-08T12:00:00Z',
+    livestreamCodes: [{ code: 'FUTURE01', rewards: 'Primogem ×60' }]
+  });
+  assert.equal(active.get('codes-panel').classList.contains('is-unverified'), false);
+  assert.equal(active.get('codes-status-text').textContent, 'Community-listed · future expiry');
+  assert.equal(active.get('codes-list').hidden, false);
+  assert.equal(active.get('copy-all-codes-btn').hidden, false);
+  assert.match(active.get('codes-valid-until').textContent, /2026-12-08/);
+
+  const invalid = renderCodesTick(nowISO, {
+    codesStatus: 'active', codesExpiresISO: '2026-12-08T12:00:00Z',
+    livestreamCodes: [{ code: 'INVALID-CODE', rewards: 'Primogem ×60' }]
+  });
+  assert.equal(invalid.get('codes-status-text').textContent, 'Unverified');
+  assert.equal(invalid.get('codes-list').hidden, true);
+  assert.equal(invalid.get('copy-all-codes-btn').hidden, true);
+
+  const expired = renderCodesTick(nowISO, {
+    codesStatus: 'expired', codesExpiresISO: '', livestreamCodes: []
+  });
+  assert.equal(expired.get('codes-status-text').textContent, 'Ended');
+  assert.equal(expired.get('codes-list').hidden, true);
+  assert.equal(expired.get('copy-all-codes-btn').hidden, true);
+
+  const contradictoryExpired = renderCodesTick(nowISO, {
+    codesStatus: 'expired', codesExpiresISO: '2026-12-08T12:00:00Z', livestreamCodes: []
+  });
+  assert.match(contradictoryExpired.get('codes-ended-text').textContent, /source marks this batch as ended/i);
+  assert.doesNotMatch(contradictoryExpired.get('codes-ended-text').textContent, /2026-12-08/);
+});
+
 test('unconfirmed maintenance shows a start countdown without inventing a five-hour end', () => {
   const CONFIG = {
     maintenanceTitle: 'Genshin Impact 7.4 Maintenance Countdown',
@@ -389,7 +596,7 @@ test('unconfirmed maintenance shows a start countdown without inventing a five-h
 
   assert.equal(elements.get('maint-status-text').textContent, 'Estimated Maintenance');
   assert.match(elements.get('maint-utc').textContent, /End time not confirmed/);
-  assert.match(elements.get('meta-maint').textContent, /^In /);
+  assert.match(elements.get('meta-maint').textContent, /^Estimated · In /);
   assert.equal(elements.get('maintenance-card').classList.contains('is-ended'), false);
   assert.notEqual(elements.get('mcd-days').textContent, '—');
 });
@@ -501,6 +708,7 @@ test('hero Next Countdown lists the upcoming v7.3 banner and expected v7.4 progr
     CONFIG,
     Date: fixedDate('2026-12-16T00:00:00Z'),
     selectedServer: 'america',
+    document: { createElement: () => new MockElement() },
     $: (id) => id === 'meta-stream' ? summary : null,
     fmtCompactDelta: compactDelta,
     getVersionFromCountdownTitle: (title) => /\b(\d+\.\d+)\b/.exec(String(title || ''))?.[1] || '',
@@ -509,18 +717,24 @@ test('hero Next Countdown lists the upcoming v7.3 banner and expected v7.4 progr
   });
   vm.runInContext(`${heroCountdownSource}\nupdateHeroNextCountdown();`, context, { filename: 'updateHeroNextCountdown.test.js' });
 
-  assert.match(summary.textContent, /v7\.3 Banners \(Nicole and Varka\) \(estimate\)/);
-  assert.match(summary.textContent, /v7\.4 Special Program \(estimate\)/);
-  assert.match(summary.textContent, /v7\.4 Maintenance \(estimate\)/);
-  assert.equal(summary.attributes.get('title'), `Next countdowns: ${summary.textContent}`);
-  assert.ok(summary.textContent.indexOf('v7.3 Banners') < summary.textContent.indexOf('v7.4 Special Program'));
-  assert.ok(summary.textContent.indexOf('v7.4 Special Program') < summary.textContent.indexOf('v7.4 Maintenance'));
+  assert.match(summary.children[0].attributes.get('aria-label'), /^v7\.3 Banners \(Nicole and Varka\), community estimate:/);
+  assert.match(summary.children[1].attributes.get('aria-label'), /^v7\.4 Special Program, community estimate:/);
+  assert.match(summary.children[2].attributes.get('aria-label'), /^v7\.4 Maintenance, community estimate:/);
+  assert.equal(summary.attributes.get('title'), `Next countdowns: ${summary.attributes.get('aria-label')}`);
+  assert.equal(summary.attributes.get('role'), 'list');
+  assert.equal(summary.children.length, 3);
+  assert.deepEqual(summary.children.map((row) => row.attributes.get('role')), ['listitem', 'listitem', 'listitem']);
+  assert.deepEqual(summary.children.map((row) => row.children[0].children[1].textContent), ['EST.', 'EST.', 'EST.']);
+  const orderedSummary = summary.attributes.get('aria-label');
+  assert.ok(orderedSummary.indexOf('v7.3 Banners') < orderedSummary.indexOf('v7.4 Special Program'));
+  assert.ok(orderedSummary.indexOf('v7.4 Special Program') < orderedSummary.indexOf('v7.4 Maintenance'));
 
   const afterEstimate = new MockElement();
   const afterEstimateContext = vm.createContext({
     CONFIG,
     Date: fixedDate('2027-01-15T18:00:00Z'),
     selectedServer: 'america',
+    document: { createElement: () => new MockElement() },
     $: (id) => id === 'meta-stream' ? afterEstimate : null,
     fmtCompactDelta: compactDelta,
     getVersionFromCountdownTitle: (title) => /\b(\d+\.\d+)\b/.exec(String(title || ''))?.[1] || '',
@@ -528,7 +742,13 @@ test('hero Next Countdown lists the upcoming v7.3 banner and expected v7.4 progr
     hasActiveWishBanner: () => true
   });
   vm.runInContext(`${heroCountdownSource}\nupdateHeroNextCountdown();`, afterEstimateContext, { filename: 'updateHeroNextCountdown.test.js' });
-  assert.match(afterEstimate.textContent, /v7\.3 Banner estimate passed · awaiting confirmation/);
-  assert.match(afterEstimate.textContent, /v7\.4 Special Program estimate passed · awaiting confirmation/);
-  assert.doesNotMatch(afterEstimate.textContent, /Banners live|Special Program live|Maintenance in progress/);
+  assert.match(afterEstimate.children[0].attributes.get('aria-label'), /^v7\.4 Special Program, community estimate: Estimate passed · awaiting confirmation/);
+  assert.match(afterEstimate.children[1].attributes.get('aria-label'), /^v7\.3 Banner, community estimate: Estimate passed · awaiting confirmation/);
+  assert.deepEqual(afterEstimate.children.map((row) => row.className), [
+    'hfact__countdown-row hfact__countdown-row--pending',
+    'hfact__countdown-row hfact__countdown-row--pending',
+    'hfact__countdown-row hfact__countdown-row--upcoming'
+  ]);
+  assert.deepEqual(afterEstimate.children.map((row) => row.children[0].children[1].textContent), ['PENDING', 'PENDING', 'EST.']);
+  assert.doesNotMatch(afterEstimate.textContent, /Live now|In progress/);
 });

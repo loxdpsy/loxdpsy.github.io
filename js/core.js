@@ -1133,6 +1133,9 @@
   function renderVersions() {
     const nowMs = Date.now();
     if ($('meta-patch')) $('meta-patch').textContent = `v${CONFIG.currentVersion} → v${CONFIG.nextVersion}`;
+    const loaderVersion = $('paimon-loader-version');
+    if (loaderVersion) loaderVersion.textContent = `VER ${CONFIG.currentVersion} · UID ${CONFIG.genshinUID || ''}`;
+    if (typeof window !== 'undefined' && typeof window.__syncGenshinTitle === 'function') window.__syncGenshinTitle();
     if ($('ver-live-num')) $('ver-live-num').textContent = `v${CONFIG.currentVersion}`;
     if ($('ver-live-date')) $('ver-live-date').textContent = `Released ${fmtShortDate(CONFIG.currentVersionDate)}`;
     if ($('ver-live-name')) $('ver-live-name').textContent = CONFIG.currentVersionName;
@@ -1231,7 +1234,7 @@
       if ($('mcd-hours')) $('mcd-hours').textContent = pad2((secs % 86400) / 3600);
       if ($('mcd-mins')) $('mcd-mins').textContent = pad2((secs % 3600) / 60);
       if ($('mcd-secs')) $('mcd-secs').textContent = pad2(secs % 60);
-      if ($('meta-maint')) $('meta-maint').textContent = `In ${fmtCompactDelta(diff)}`;
+      if ($('meta-maint')) $('meta-maint').textContent = `${startUnconfirmed ? 'Estimated · ' : ''}In ${fmtCompactDelta(diff)}`;
     } else if (startUnconfirmed) {
       card.classList.remove('is-live', 'is-ended');
       if ($('maint-status-text')) $('maint-status-text').textContent = 'Awaiting Confirmation';
@@ -1443,9 +1446,22 @@
     const upcoming = [];
     const active = [];
     const versionLabel = (title, fallback) => getVersionFromCountdownTitle(title) || fallback || '';
+    const makeItem = (label, value, { targetMs = NaN, estimate = false, state = 'upcoming' } = {}) => ({
+      label: String(label || ''),
+      value: String(value || ''),
+      targetMs,
+      estimate: Boolean(estimate),
+      state,
+      summary: `${label}${estimate ? ' (estimate)' : ''}${value ? `: ${value}` : ''}`,
+      accessibleLabel: `${label}${estimate ? ', community estimate' : ''}${value ? `: ${value}` : ''}`
+    });
     const addUpcoming = (label, targetMs, unconfirmed = false) => {
       if (!Number.isFinite(targetMs) || targetMs <= nowMs) return;
-      upcoming.push({ targetMs, text: `${label}${unconfirmed ? ' (estimate)' : ''}: ${fmtCompactDelta(targetMs - nowMs)}` });
+      upcoming.push(makeItem(label, fmtCompactDelta(targetMs - nowMs), {
+        targetMs,
+        estimate: unconfirmed,
+        state: 'upcoming'
+      }));
     };
 
     const lsMs = Date.parse(CONFIG.livestreamISO || '');
@@ -1455,9 +1471,9 @@
     const lsUnconfirmed = /unconfirmed|unofficial|estimate|expected|awaiting official|confirmation pending/i.test(String(CONFIG.livestreamNote || ''));
     if (Number.isFinite(lsMs) && lsMs > nowMs) addUpcoming(lsLabel, lsMs, lsUnconfirmed);
     else if (Number.isFinite(lsMs) && nowMs >= lsMs && lsUnconfirmed) {
-      active.push(`${lsLabel} estimate passed · awaiting confirmation`);
+      active.push(makeItem(lsLabel, 'Estimate passed · awaiting confirmation', { estimate: true, state: 'pending' }));
     } else if (Number.isFinite(lsMs) && nowMs >= lsMs && nowMs - lsMs < lsDur) {
-      active.push(`${lsLabel} live`);
+      active.push(makeItem(lsLabel, 'Live now', { state: 'live' }));
     }
 
     const bMs = getBannerTargetMs(selectedServer);
@@ -1467,8 +1483,8 @@
     const bannerUnconfirmed = /unconfirmed|unofficial|estimate|expected|awaiting official|community/i.test(String(CONFIG.bannerReleaseNote || ''));
     if (Number.isFinite(bMs) && bMs > nowMs) addUpcoming(bannerLabel, bMs, bannerUnconfirmed);
     else if (Number.isFinite(bMs) && bMs <= nowMs) {
-      if (bannerUnconfirmed) active.push(`v${bannerVersion} Banner estimate passed · awaiting confirmation`);
-      else if (hasActiveWishBanner(nowMs)) active.push(`v${bannerVersion} Banners live`);
+      if (bannerUnconfirmed) active.push(makeItem(`v${bannerVersion} Banner`, 'Estimate passed · awaiting confirmation', { estimate: true, state: 'pending' }));
+      else if (hasActiveWishBanner(nowMs)) active.push(makeItem(`${bannerLabel}`, 'Live now', { state: 'live' }));
     }
 
     const maintenanceMs = Date.parse(CONFIG.maintenanceStartISO || '');
@@ -1479,24 +1495,81 @@
     const maintenanceStartUnconfirmed = /estimated start|community estimate|start[^.]{0,50}(?:unconfirmed|not confirmed)/i.test(maintenanceNote);
     if (Number.isFinite(maintenanceMs) && maintenanceMs > nowMs) addUpcoming(maintenanceLabel, maintenanceMs, maintenanceStartUnconfirmed);
     else if (Number.isFinite(maintenanceMs) && maintenanceMs <= nowMs && maintenanceStartUnconfirmed) {
-      active.push(`${maintenanceLabel} estimate passed · awaiting confirmation`);
+      active.push(makeItem(maintenanceLabel, 'Estimate passed · awaiting confirmation', { estimate: true, state: 'pending' }));
     } else if (Number.isFinite(maintenanceMs) && maintenanceMs <= nowMs
       && (!Number.isFinite(maintenanceEndMs) || nowMs < maintenanceEndMs)) {
-      active.push(`${maintenanceLabel} in progress${Number.isFinite(maintenanceEndMs) ? '' : ' · end TBD'}`);
+      active.push(makeItem(maintenanceLabel, `In progress${Number.isFinite(maintenanceEndMs) ? '' : ' · end TBD'}`, { state: 'live' }));
     }
 
     const nextVersionMs = Date.parse(`${String(CONFIG.nextVersionDate || '')}T00:00:00Z`);
-    const hasMaintenanceCountdown = upcoming.some((item) => item.text.includes(maintenanceLabel))
-      || active.some((item) => item.includes(maintenanceLabel));
+    const hasMaintenanceCountdown = upcoming.some((item) => item.label.includes(maintenanceLabel))
+      || active.some((item) => item.label.includes(maintenanceLabel));
+    const nextVersionIsExpected = String(CONFIG.nextVersionDateStatus || '').toLowerCase() === 'expected';
     if (!hasMaintenanceCountdown && CONFIG.nextVersion && CONFIG.nextVersion !== 'TBA') {
-      addUpcoming(`v${CONFIG.nextVersion} Update`, nextVersionMs, String(CONFIG.nextVersionDateStatus || '').toLowerCase() === 'expected');
+      if (nextVersionMs > nowMs) addUpcoming(`v${CONFIG.nextVersion} Update`, nextVersionMs, nextVersionIsExpected);
+      else if (nextVersionIsExpected && Number.isFinite(nextVersionMs)) {
+        active.push(makeItem(`v${CONFIG.nextVersion} Update`, 'Expected date reached · awaiting confirmation', { estimate: true, state: 'pending' }));
+      }
     }
 
     upcoming.sort((a, b) => a.targetMs - b.targetMs);
-    const parts = [...active, ...upcoming.slice(0, 3).map((item) => item.text)];
-    const summary = parts.length ? parts.join(' · ') : 'No upcoming countdowns';
-    el.textContent = summary;
-    if (typeof el.setAttribute === 'function') el.setAttribute('title', `Next countdowns: ${summary}`);
+    const items = [...active, ...upcoming.slice(0, 3)];
+    if (!items.length) items.push(makeItem('No upcoming countdowns', '', { state: 'empty' }));
+    const summary = items.map((item) => item.summary).join(' · ');
+    const canRenderRows = typeof document !== 'undefined' && typeof document.createElement === 'function'
+      && typeof el.appendChild === 'function';
+
+    if (canRenderRows) {
+      if (typeof el.replaceChildren === 'function') el.replaceChildren();
+      else el.textContent = '';
+      if (typeof el.setAttribute === 'function') {
+        el.setAttribute('role', 'list');
+        el.setAttribute('aria-label', summary);
+        el.setAttribute('title', `Next countdowns: ${summary}`);
+      }
+      items.forEach((item) => {
+        const row = document.createElement('span');
+        row.className = `hfact__countdown-row hfact__countdown-row--${item.state}`;
+        row.setAttribute('role', 'listitem');
+        row.setAttribute('aria-label', item.accessibleLabel);
+
+        const label = document.createElement('span');
+        label.className = 'hfact__countdown-label';
+        const labelText = document.createElement('span');
+        labelText.className = 'hfact__countdown-label-text';
+        labelText.textContent = item.label;
+        label.appendChild(labelText);
+
+        if (item.estimate || item.state === 'live') {
+          const tag = document.createElement('span');
+          const tagLabel = item.state === 'live' ? 'LIVE' : item.state === 'pending' ? 'PENDING' : 'EST.';
+          tag.className = `hfact__countdown-tag${item.state === 'live' ? ' hfact__countdown-tag--live' : item.state === 'pending' ? ' hfact__countdown-tag--pending' : ''}`;
+          tag.textContent = tagLabel;
+          tag.setAttribute('aria-hidden', 'true');
+          label.appendChild(tag);
+        }
+
+        const value = document.createElement('span');
+        value.className = 'hfact__countdown-value';
+        value.textContent = item.value || '—';
+        row.appendChild(label);
+        row.appendChild(value);
+        el.appendChild(row);
+      });
+    } else {
+      el.textContent = summary;
+      if (typeof el.setAttribute === 'function') el.setAttribute('title', `Next countdowns: ${summary}`);
+    }
+  }
+
+  function getCommunityActiveCodeEntries(codesData, nowMs = Date.now()) {
+    const expiryMs = Date.parse(codesData?.codesExpiresISO || '');
+    if (String(codesData?.codesStatus || '').toLowerCase() !== 'active'
+      || !Number.isFinite(expiryMs) || expiryMs <= nowMs
+      || !Array.isArray(codesData?.livestreamCodes)) return [];
+    return codesData.livestreamCodes
+      .map((entry) => ({ ...entry, code: String(entry?.code || '').trim().toUpperCase() }))
+      .filter((entry) => /^[A-Z0-9]{6,24}$/.test(entry.code));
   }
 
   function renderCodes() {
@@ -1504,26 +1577,31 @@
     if (!listEl) return;
     listEl.innerHTML = '';
 
-    if ($('codes-title')) $('codes-title').textContent = CONFIG.codesHeading || 'Livestream Redemption Codes';
-    if ($('codes-reward-total')) $('codes-reward-total').textContent = CONFIG.codesTotalReward || 'Redeem Codes';
+    if ($('codes-title')) $('codes-title').textContent = CONFIG.codesHeading || 'Genshin Impact Redemption Codes';
+    const status = String(CONFIG.codesStatus || '').toLowerCase();
+    const list = getCommunityActiveCodeEntries(CONFIG);
+    const isCommunityListedActive = list.length > 0;
+    if ($('codes-reward-total')) $('codes-reward-total').textContent = isCommunityListedActive
+      ? CONFIG.codesTotalReward || `${list.length} Codes`
+      : status === 'expired' ? 'No active codes' : 'No active community listing';
     const airedEl = $('codes-aired');
     if (airedEl) {
       airedEl.textContent = CONFIG.codesAiredISO
-        ? `Aired ${fmtLocalDateTime(CONFIG.codesAiredISO)}. Redeem opens the official HoYoverse gift page.`
-        : 'Special Program codes. Redeem opens the official HoYoverse gift page.';
+        ? `Community-listed codes aired ${fmtLocalDateTime(CONFIG.codesAiredISO)}. HoYoverse redemption is not independently verified.`
+        : isCommunityListedActive
+          ? 'A community listing reports these codes active until the date shown. HoYoverse redemption is not independently verified.'
+          : 'Codes are hidden unless a community listing reports them active with a future expiry. HoYoverse redemption is not independently verified.';
     }
 
-    const list = Array.isArray(CONFIG.livestreamCodes) ? CONFIG.livestreamCodes : [];
-    if (!list.length) {
-      const empty = document.createElement('p');
-      empty.className = 'codes-empty';
-      empty.textContent = 'No active codes listed right now.';
-      listEl.appendChild(empty);
+    if (!isCommunityListedActive) {
+      listEl.hidden = true;
+      listEl.classList.remove('is-revealed');
       return;
     }
+    listEl.hidden = false;
 
     list.forEach((entry) => {
-      const cleanCode = String(entry.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleanCode = entry.code;
       if (!cleanCode) return;
 
       const row = document.createElement('div');
@@ -1548,6 +1626,11 @@
       copyBtn.className = 'btn-copy';
       copyBtn.textContent = 'Copy';
       copyBtn.addEventListener('click', async () => {
+        const stillListedActive = getCommunityActiveCodeEntries(CONFIG).some((current) => current.code === cleanCode);
+        if (!stillListedActive) {
+          renderCodesTick();
+          return showToast('This code no longer has a community-listed active status and future expiry.');
+        }
         await copyTextSafe(cleanCode);
         copyBtn.textContent = 'Copied';
         copyBtn.classList.add('is-copied');
@@ -1577,52 +1660,58 @@
     const panel = $('codes-panel');
     if (!panel) return;
     const nowMs = Date.now();
-    const list = Array.isArray(CONFIG.livestreamCodes) ? CONFIG.livestreamCodes : [];
     const expMs = Date.parse(CONFIG.codesExpiresISO || '');
-    const isExpired = !list.length || (Number.isFinite(expMs) && expMs <= nowMs);
+    const status = String(CONFIG.codesStatus || '').toLowerCase();
+    const isCommunityListedActive = getCommunityActiveCodeEntries(CONFIG, nowMs).length > 0;
+    const isExpired = status === 'expired' || (Number.isFinite(expMs) && expMs <= nowMs);
+    const isUnverified = !isExpired && !isCommunityListedActive;
 
     panel.classList.toggle('is-expired', isExpired);
+    panel.classList.toggle('is-unverified', isUnverified);
     const badge = $('codes-status-badge');
     const stText = $('codes-status-text');
     const listEl = $('codes-list');
+    const copyBtn = $('copy-all-codes-btn');
+    if (copyBtn) copyBtn.hidden = !isCommunityListedActive;
 
-    if (isExpired) {
-      if (badge) badge.className = 'badge badge--expired';
-      if (stText) stText.textContent = 'Ended';
+    if (isExpired || isUnverified) {
+      if (badge) {
+        badge.className = isExpired ? 'badge badge--expired' : 'badge badge--amber';
+        badge.title = isExpired
+          ? 'The community source marks this batch expired or its listed expiry has passed.'
+          : 'No current active status with a future expiry could be substantiated.';
+      }
+      if (stText) stText.textContent = isExpired ? 'Ended' : 'Unverified';
+      if ($('codes-valid-until')) $('codes-valid-until').textContent = isExpired ? 'No active codes' : 'Current status not verified';
+      if ($('codes-timer')) $('codes-timer').textContent = isExpired ? 'Ended' : 'No verified expiry';
       if ($('codes-ended-text')) {
         const strong = document.createElement('strong');
-        strong.textContent = 'Ended';
+        strong.textContent = isExpired ? 'Ended' : 'Unverified';
         $('codes-ended-text').innerHTML = '';
         $('codes-ended-text').appendChild(strong);
-        $('codes-ended-text').appendChild(document.createTextNode(
-          Number.isFinite(expMs) && expMs > 0
-            ? `: expired on ${fmtLocalDateTime(CONFIG.codesExpiresISO)}. Hidden automatically until the next Special Program.`
-            : ': no active codes right now. New codes sync automatically after the next Special Program.'
-        ));
+        const message = isExpired
+          ? Number.isFinite(expMs) && expMs > 0 && expMs <= nowMs
+            ? `: expired on ${fmtLocalDateTime(CONFIG.codesExpiresISO)}. Hidden automatically.`
+            : ': the source marks this batch as ended. No redemption links are shown.'
+          : ': current validity could not be substantiated, so code entries are hidden rather than presented as active.';
+        $('codes-ended-text').appendChild(document.createTextNode(message));
       }
       if (listEl) {
         listEl.innerHTML = '';
         listEl.hidden = true;
         listEl.classList.remove('is-revealed');
       }
-      const copyBtn = $('copy-all-codes-btn');
-      if (copyBtn) copyBtn.hidden = true;
-    } else {
-      if (badge) badge.className = 'badge badge--active';
-      if (stText) stText.textContent = 'Active';
-      if ($('codes-valid-until')) {
-        $('codes-valid-until').textContent = Number.isFinite(expMs)
-          ? `Valid until ${fmtLocalDateTime(CONFIG.codesExpiresISO)}`
-          : 'Expiry TBA';
-      }
-      if ($('codes-timer')) {
-        if (Number.isFinite(expMs)) {
-          const secs = Math.floor((expMs - nowMs) / 1000);
-          $('codes-timer').textContent = `${pad2(secs / 86400)}d ${pad2((secs % 86400) / 3600)}h ${pad2((secs % 3600) / 60)}m ${pad2(secs % 60)}s left`;
-        } else {
-          $('codes-timer').textContent = 'Active';
-        }
-      }
+      return;
+    }
+
+    if (badge) badge.className = 'badge badge--active';
+    if (stText) stText.textContent = 'Community-listed · future expiry';
+    if (badge) badge.title = 'Community listing and future expiry only; HoYoverse redemption is not independently verified.';
+    if (listEl) listEl.hidden = false;
+    if ($('codes-valid-until')) $('codes-valid-until').textContent = `Valid until ${fmtLocalDateTime(CONFIG.codesExpiresISO)}`;
+    if ($('codes-timer')) {
+      const secs = Math.floor((expMs - nowMs) / 1000);
+      $('codes-timer').textContent = `${pad2(secs / 86400)}d ${pad2((secs % 86400) / 3600)}h ${pad2((secs % 3600) / 60)}m ${pad2(secs % 60)}s left`;
     }
   }
 
@@ -1792,17 +1881,28 @@
       }
 
       const sourceCodes = data?.codes || {};
-      const codeItems = sourceCodes.items || sourceCodes.livestreamCodes;
-      if (Array.isArray(codeItems) && codeItems.length) {
-        CONFIG.livestreamCodes = codeItems.map((it) => ({
+      const codeItems = Array.isArray(sourceCodes.items) ? sourceCodes.items : sourceCodes.livestreamCodes;
+      const hasCodeItems = Array.isArray(codeItems);
+      const hasCodeStatus = ['active', 'expired', 'unverified'].includes(String(sourceCodes.codesStatus || '').toLowerCase());
+      if (hasCodeItems || hasCodeStatus) {
+        CONFIG.livestreamCodes = (hasCodeItems ? codeItems : []).map((it) => ({
           code: it && it.code ? String(it.code) : '',
           rewards: decodeHtmlEntities(it && it.rewards ? it.rewards : 'In-game rewards')
         }));
         CONFIG.codesHeading = sourceCodes.heading || sourceCodes.codesHeading || CONFIG.codesHeading;
         CONFIG.codesTotalReward = sourceCodes.totalReward || sourceCodes.codesTotalReward || CONFIG.codesTotalReward;
-        CONFIG.codesAiredISO = sourceCodes.airedISO || sourceCodes.codesAiredISO || CONFIG.codesAiredISO;
-        const codesExpiresISO = sourceCodes.expiresISO || sourceCodes.codesExpiresISO;
-        if (codesExpiresISO) CONFIG.codesExpiresISO = codesExpiresISO;
+        const expiryKey = Object.prototype.hasOwnProperty.call(sourceCodes, 'expiresISO') ? 'expiresISO'
+          : Object.prototype.hasOwnProperty.call(sourceCodes, 'codesExpiresISO') ? 'codesExpiresISO' : '';
+        CONFIG.codesExpiresISO = expiryKey ? String(sourceCodes[expiryKey] || '') : '';
+        const airedKey = Object.prototype.hasOwnProperty.call(sourceCodes, 'airedISO') ? 'airedISO'
+          : Object.prototype.hasOwnProperty.call(sourceCodes, 'codesAiredISO') ? 'codesAiredISO' : '';
+        CONFIG.codesAiredISO = airedKey ? String(sourceCodes[airedKey] || '') : '';
+        CONFIG.codesStatus = hasCodeStatus
+          ? String(sourceCodes.codesStatus).toLowerCase()
+          : 'unverified';
+        if (!getCommunityActiveCodeEntries(CONFIG).length) {
+          CONFIG.codesTotalReward = CONFIG.codesStatus === 'expired' ? 'No active codes' : 'No active community listing';
+        }
         renderCodes();
       }
       if ($('countdowns-sync-stamp') && data?.updatedAt) {
@@ -2438,12 +2538,11 @@
     const copyAllBtn = $('copy-all-codes-btn');
     if (copyAllBtn) {
       copyAllBtn.addEventListener('click', async () => {
-        const expMs = Date.parse(CONFIG.codesExpiresISO);
-        if (Number.isFinite(expMs) && Date.now() >= expMs) {
-          return showToast('No active codes to copy.');
+        const codes = getCommunityActiveCodeEntries(CONFIG).map((item) => item.code);
+        if (!codes.length) {
+          renderCodesTick();
+          return showToast('No community-listed active codes with a future expiry to copy.');
         }
-        const codes = (CONFIG.livestreamCodes || []).map((c) => c.code).filter(Boolean);
-        if (!codes.length) return showToast('No active codes to copy.');
         await copyTextSafe(codes.join('\n'));
         showToast(`Copied ${codes.length} codes`);
       });
@@ -2671,8 +2770,9 @@
   }
 
   // ── Primogem & Wishes Calculator (#wishes) ──
-  function computeExactPityOdds(pulls, startPity, isGuaranteed, bannerType) {
-    const n = Math.max(0, Math.min(1260, Math.floor(pulls)));
+  function computeEstimatedPityOdds(pulls, startPity, isGuaranteed, bannerType) {
+    const rawPulls = Number(pulls);
+    const n = Number.isFinite(rawPulls) ? Math.max(0, Math.min(1260, Math.floor(rawPulls))) : 0;
     const isWeap = bannerType === 'weap';
     const hard = isWeap ? 80 : 90;
     const rateForPull = (k) => {
@@ -2686,8 +2786,10 @@
       if (k >= 74) return Math.min(1, 0.006 + (k - 73) * 0.06);
       return 0.006;
     };
+    // Standard banner/path rate only: Capturing Radiance is deliberately not simulated.
     const baseFeaturedRate = isWeap ? 0.375 : 0.5;
-    const p0 = Math.max(0, Math.min(hard - 1, Math.floor(startPity)));
+    const rawPity = Number(startPity);
+    const p0 = Number.isFinite(rawPity) ? Math.max(0, Math.min(hard - 1, Math.floor(rawPity))) : 0;
 
     // Probability of hitting ANY 5-star in n pulls
     let noFiveStar = 1;
@@ -2699,7 +2801,7 @@
     }
     const probAny = 1 - noFiveStar;
 
-    // Exact DP over state [copies 0..3][guaranteed 0..1][pity 0..hard-1]
+    // Dynamic-programming estimate over copies, guarantee state, and pity under these assumed rates.
     const S = hard;
     let cur = new Float64Array(4 * 2 * S);
     let nxt = new Float64Array(4 * 2 * S);
@@ -2747,6 +2849,115 @@
     };
   }
 
+  function parsePrimogemRewardAmount(rewardText) {
+    const match = /(?:([0-9]+)\s*(?:[×x]\s*)?Primogems?|Primogems?\s*[×x]\s*([0-9]+)|[×x]\s*([0-9]+)\s*Primogems?)/i.exec(String(rewardText || ''));
+    return Number(match?.[1] || match?.[2] || match?.[3] || 0);
+  }
+
+  function getCommunityListedCodePrimogems(codesData, nowMs = Date.now()) {
+    return getCommunityActiveCodeEntries(codesData, nowMs).reduce((sum, item) => {
+      return sum + parsePrimogemRewardAmount(item?.rewards);
+    }, 0);
+  }
+
+  function calculateSavedPrimogems(input = {}) {
+    const nonNegative = (value) => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
+    return nonNegative(input.primos) + nonNegative(input.crystals)
+      + nonNegative(input.fates) * 160 + Math.floor(nonNegative(input.glitter) / 5) * 160;
+  }
+
+  function calculateWishTierTotals(savedPrimos, baseF2pPrimos, days, bpCount, welkinDaily = 90) {
+    const saved = Math.max(0, Number(savedPrimos) || 0);
+    const base = Math.max(0, Number(baseF2pPrimos) || 0);
+    const horizonDays = Math.max(0, Number(days) || 0);
+    const welkinExtra = horizonDays > 0 ? Math.round(horizonDays * Math.max(0, Number(welkinDaily) || 0)) : 0;
+    const bpExtra = horizonDays > 0 ? Math.round(Math.max(0, Number(bpCount) || 0) * 1320) : 0;
+    const totals = {
+      f2p: saved + base,
+      welkin: saved + base + welkinExtra,
+      bp: saved + base + bpExtra,
+      both: saved + base + welkinExtra + bpExtra
+    };
+    const wishes = Object.fromEntries(Object.entries(totals).map(([tier, primos]) => [tier, Math.floor(primos / 160)]));
+    return { totals, wishes, welkinExtra, bpExtra };
+  }
+
+  function estimateEraWishTierTotals(era, welkinDaily = 90) {
+    const f2p = Math.max(0, Number(era?.f2pWishes) || 0);
+    const patches = Math.max(0, Number(era?.patches) || 0);
+    const welkin = f2p + patches * 42 * Math.max(0, Number(welkinDaily) || 0) / 160;
+    const bp = f2p + patches * 1320 / 160;
+    return { f2p, bp, welkin, both: f2p + (welkin - f2p) + (bp - f2p) };
+  }
+
+  function estimateProfileEndgameRewards(profile = {}) {
+    const clamp = (value, max) => Math.max(0, Math.min(max, Number(value) || 0));
+    const abyssMatch = String(profile.genshinAbyss || '').match(/(\d+)\s*★/);
+    const theaterMatch = String(profile.genshinTheater || '').match(/Act\s*(\d+)/i);
+    const stygianMatch = String(profile.genshinStygian || '').match(/Stage\s*(\d+)/i);
+    const abyssStars = clamp(abyssMatch ? Number(abyssMatch[1]) : 0, 36);
+    const theaterActs = clamp(theaterMatch ? Number(theaterMatch[1]) : 0, 10);
+    const stygianStages = clamp(stygianMatch ? Number(stygianMatch[1]) : 0, 3);
+    const abyssPrimos = Math.round(800 * abyssStars / 36);
+    const theaterPrimos = Math.round(1000 * theaterActs / 10);
+    const stygianPrimos = Math.round(450 * stygianStages / 3);
+    const totalPrimos = abyssPrimos + theaterPrimos + stygianPrimos;
+    return {
+      abyssStars, theaterActs, stygianStages,
+      abyssPrimos, theaterPrimos, stygianPrimos,
+      totalPrimos,
+      ratio: totalPrimos / 2250
+    };
+  }
+
+  function resolveWishPlannerHorizons(config = {}, bannerTargetMs = NaN, nowMs = Date.now()) {
+    const isFutureTimestamp = (timestamp) => Number.isFinite(timestamp) && timestamp > nowMs;
+    const parsedBannerEndMs = Date.parse(config.bannerEndISO || '');
+    const bannerEndMs = isFutureTimestamp(parsedBannerEndMs)
+      ? parsedBannerEndMs
+      : isFutureTimestamp(bannerTargetMs) ? bannerTargetMs : NaN;
+    const maintenanceEndMs = Date.parse(config.maintenanceStartISO || '');
+    const versionEndMs = Date.parse(`${String(config.nextVersionDate || '')}T00:00:00Z`);
+    const fullPatchEndMs = isFutureTimestamp(maintenanceEndMs)
+      ? maintenanceEndMs
+      : isFutureTimestamp(versionEndMs) ? versionEndMs : NaN;
+    const daysUntil = (targetMs) => Number.isFinite(targetMs)
+      ? Math.max(0, Math.ceil((targetMs - nowMs) / 86400000))
+      : 0;
+    return {
+      currentVersionLabel: String(config.currentVersion || 'current'),
+      bannerEndISO: Number.isFinite(bannerEndMs) ? new Date(bannerEndMs).toISOString() : '',
+      bannerChangeDays: daysUntil(bannerEndMs),
+      bannerDateIsEstimated: /community|estimate|expected|unconfirmed|awaiting official/i.test(String(config.bannerReleaseNote || '')),
+      fullPatchEndISO: Number.isFinite(fullPatchEndMs) ? new Date(fullPatchEndMs).toISOString() : '',
+      fullPatchDays: daysUntil(fullPatchEndMs),
+      fullPatchDateIsEstimated: String(config.nextVersionDateStatus || '').toLowerCase() === 'expected'
+        || /community|estimate|expected|unconfirmed|awaiting official/i.test(String(config.maintenanceNote || ''))
+    };
+  }
+
+  function spendWishBalances(input = {}, pulls = 0) {
+    const nonNegativeInteger = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
+    let remaining = Math.max(0, Math.min(1260, nonNegativeInteger(pulls)));
+    let fates = nonNegativeInteger(input.fates);
+    let glitter = nonNegativeInteger(input.glitter);
+    let primos = nonNegativeInteger(input.primos);
+    let crystals = nonNegativeInteger(input.crystals);
+
+    const spentFates = Math.min(fates, remaining);
+    fates -= spentFates;
+    remaining -= spentFates;
+    const spentGlitterFates = Math.min(Math.floor(glitter / 5), remaining);
+    glitter -= spentGlitterFates * 5;
+    remaining -= spentGlitterFates;
+
+    const primosSpent = Math.min(primos, remaining * 160);
+    primos -= primosSpent;
+    const crystalsSpent = Math.min(crystals, remaining * 160 - primosSpent);
+    crystals -= crystalsSpent;
+    return { fates, glitter, primos, crystals };
+  }
+
   function setupWishesCalculator() {
     const STORAGE_KEY = 'loxdpsy_wishes_v1';
     const TIER_META = [
@@ -2760,7 +2971,7 @@
       tab: 'planner',
       tier: 'f2p',
       incCrystals: false,
-      patchId: '7.3',
+      patchId: String(CONFIG.currentVersion || CONFIG.wishPatches?.[0]?.id || ''),
       phase: 'full',
       uncheckedSources: {},
       selectedEras: {}
@@ -2810,21 +3021,32 @@
       return row;
     };
 
-    // Load saved personal planner inputs
-    const readInputs = () => ({
-      primos: Math.max(0, Number($('wi-primos')?.value || 0)),
-      crystals: Math.max(0, Number($('wi-crystals')?.value || 0)),
-      fates: Math.max(0, Number($('wi-fates')?.value || 0)),
-      glitter: Math.max(0, Number($('wi-glitter')?.value || 0)),
-      pity: Math.max(0, Math.min(89, Number($('wi-pity')?.value || 0))),
-      banner: $('wi-banner')?.value || 'char',
-      guarantee: $('wi-guarantee')?.value || '5050',
-      win: $('wi-window')?.value || '73full',
-      customDays: Math.max(1, Math.min(730, Number($('wi-custom-days')?.value || 42))),
-      endgame: $('wi-endgame')?.value || 'full',
-      stardust: Boolean($('wi-stardust')?.checked),
-      dailies: Boolean($('wi-dailies')?.checked)
-    });
+    // Load saved personal planner inputs; clamp malformed values and banner-specific pity.
+    const readNumber = (id, fallback = 0) => {
+      const value = Number($(id)?.value ?? fallback);
+      return Number.isFinite(value) ? value : fallback;
+    };
+    const readInputs = () => {
+      const banner = $('wi-banner')?.value === 'weap' ? 'weap' : 'char';
+      const hard = banner === 'weap' ? 80 : 90;
+      const pityMax = hard - 1;
+      return {
+        primos: Math.floor(Math.max(0, Math.min(999999, readNumber('wi-primos')))),
+        crystals: Math.floor(Math.max(0, Math.min(999999, readNumber('wi-crystals')))),
+        fates: Math.floor(Math.max(0, Math.min(9999, readNumber('wi-fates')))),
+        glitter: Math.floor(Math.max(0, Math.min(9999, readNumber('wi-glitter')))),
+        pity: Math.floor(Math.max(0, Math.min(pityMax, readNumber('wi-pity')))),
+        banner,
+        guarantee: $('wi-guarantee')?.value === 'guaranteed' ? 'guaranteed' : '5050',
+        win: ['now', 'curbanner', 'phase1', 'fullpatch', '2p', '3p', 'custom'].includes($('wi-window')?.value)
+          ? $('wi-window').value
+          : 'fullpatch',
+        customDays: Math.floor(Math.max(1, Math.min(730, readNumber('wi-custom-days', 42)))),
+        endgame: ['full', 'profile', 'casual', 'none'].includes($('wi-endgame')?.value) ? $('wi-endgame').value : 'full',
+        stardust: Boolean($('wi-stardust')?.checked),
+        dailies: Boolean($('wi-dailies')?.checked)
+      };
+    };
 
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -2858,24 +3080,17 @@
       const customWrap = $('wi-custom-days-wrap');
       if (customWrap) customWrap.hidden = inp.win !== 'custom';
 
-      // Endgame multiplier (profile reads Abyss 24* ~ 550/800 + Theater Act 6 ~ 440/1000 + Stygian 450 = 1440/2250 = 0.64)
+      // Profile mode estimates each account's share of the planner's 800 + 1,000 + 450 endgame pool.
       let endgameRatio = 1;
       if (inp.endgame === 'profile') {
-        const abM = String(CONFIG.genshinAbyss || '').match(/(\d+)\s*★/);
-        const thM = String(CONFIG.genshinTheater || '').match(/Act\s*(\d+)/i);
-        const abStars = abM ? Math.min(36, Number(abM[1])) : 24;
-        const thActs = thM ? Math.min(10, Number(thM[1])) : 6;
-        const abPrimos = Math.floor(abStars / 3) * (abStars >= 27 ? 66.7 : 65);
-        const thPrimos = thActs * 80;
-        const stPrimos = CONFIG.genshinStygian ? 450 : 0;
-        endgameRatio = Math.max(0, Math.min(1, (abPrimos + thPrimos + stPrimos) / 2250));
+        endgameRatio = estimateProfileEndgameRewards(CONFIG).ratio;
       } else if (inp.endgame === 'casual') {
         endgameRatio = 0.5;
       } else if (inp.endgame === 'none') {
         endgameRatio = 0;
       }
 
-      const savedPrimos = inp.primos + inp.crystals + (inp.fates * 160) + (Math.floor(inp.glitter / 5) * 160);
+      const savedPrimos = calculateSavedPrimogems(inp);
       const savedWishes = Math.floor(savedPrimos / 160);
 
       let days = 0;
@@ -2884,19 +3099,23 @@
       let bpCount = 0;
 
       const nowMs = Date.now();
-      const daysUntil = (iso, fallback) => {
-        const ms = Date.parse(iso || '');
-        if (!Number.isFinite(ms)) return fallback;
-        return Math.max(0, Math.ceil((ms - nowMs) / 86400000));
-      };
-      const curBannerDays = daysUntil(CONFIG.bannerEndISO || '2026-12-15T22:00:00Z', 10);
-      const p1EndIso = '2027-01-05T22:00:00Z';
-      const fullEndIso = '2027-01-26T22:00:00Z';
-      const p1Left = daysUntil(p1EndIso, 21);
-      const fullLeft = daysUntil(fullEndIso, 42);
-      if ($('wi-opt-cur')) $('wi-opt-cur').textContent = 'Until Current Banner Ends (' + curBannerDays + 'd left)';
-      if ($('wi-opt-p1')) $('wi-opt-p1').textContent = 'Through 7.3 Phase 1 (' + p1Left + 'd left)';
-      if ($('wi-opt-full')) $('wi-opt-full').textContent = 'Through Full 7.3 (' + fullLeft + 'd left)';
+      const horizons = resolveWishPlannerHorizons(CONFIG, getBannerTargetMs(selectedServer), nowMs);
+      const currentBannerEndIso = horizons.bannerEndISO;
+      const curBannerDays = horizons.bannerChangeDays;
+      const currentVersionLabel = horizons.currentVersionLabel;
+      const p1EndIso = currentBannerEndIso;
+      const fullEndIso = horizons.fullPatchEndISO;
+      const p1Left = curBannerDays;
+      const fullLeft = horizons.fullPatchDays;
+      if ($('wi-opt-cur')) $('wi-opt-cur').textContent = Number.isFinite(Date.parse(currentBannerEndIso))
+        ? `Until Banner Change (${horizons.bannerDateIsEstimated ? 'Estimated · ' : ''}${curBannerDays}d left)`
+        : 'Until Banner Change (date TBA)';
+      if ($('wi-opt-p1')) $('wi-opt-p1').textContent = Number.isFinite(Date.parse(p1EndIso))
+        ? `Through v${currentVersionLabel} Phase 1 (${horizons.bannerDateIsEstimated ? 'Estimated · ' : ''}${p1Left}d left)`
+        : `Through v${currentVersionLabel} Phase 1 (date TBA)`;
+      if ($('wi-opt-full')) $('wi-opt-full').textContent = Number.isFinite(Date.parse(fullEndIso))
+        ? `Through Full v${currentVersionLabel} (${horizons.fullPatchDateIsEstimated ? 'Estimated · ' : ''}${fullLeft}d left)`
+        : `Through Full v${currentVersionLabel} (date TBA)`;
 
       // Auto-sum ONLY active/upcoming un-ended events from CONFIG.versionEvents between now and target date
       const countEventsPrimos = (untilIso) => {
@@ -2908,9 +3127,8 @@
           return acc;
         }, 0);
       };
-      // Auto-include live livestream codes ONLY while unexpired
-      const liveCodesPrimos = (CONFIG.codesExpiresISO && Date.parse(CONFIG.codesExpiresISO) > nowMs)
-        ? ((CONFIG.livestreamCodes || []).length * 100) : 0;
+      // Unknown or expiry-free code lists never add Primogems to the projection.
+      const liveCodesPrimos = getCommunityListedCodePrimogems(CONFIG, nowMs);
 
       // Auto-count Spiral Abyss (16th) and Imaginarium Theater / Shop (1st) resets inside [now, untilIso]
       const countMonthlyDay = (untilIso, dayOfMonth) => {
@@ -2927,29 +3145,37 @@
       if (inp.win === 'now') {
         days = 0; horizonLabel = 'Current Savings (0d)'; baseF2pPrimos = 0; bpCount = 0;
       } else if (inp.win === 'curbanner') {
-        const bIso = CONFIG.bannerEndISO || '2026-12-15T22:00:00Z';
-        days = curBannerDays; horizonLabel = 'Banner End (' + days + 'd left)'; bpCount = days / 42;
+        const bIso = currentBannerEndIso;
+        days = curBannerDays;
+        horizonLabel = Number.isFinite(Date.parse(bIso))
+          ? `Banner Change (${horizons.bannerDateIsEstimated ? 'estimated · ' : ''}${days}d)`
+          : 'Banner Change (date TBA)';
+        bpCount = days / 42;
         const ab = countMonthlyDay(bIso, 16) * 800;
         const th = countMonthlyDay(bIso, 1) * 1000;
         const sh = inp.stardust ? countMonthlyDay(bIso, 1) * 800 : 0;
         baseF2pPrimos = (inp.dailies ? days * 60 : 0) + countEventsPrimos(bIso) + liveCodesPrimos + Math.round((ab + th) * endgameRatio) + sh;
-      } else if (inp.win === '73p1') {
-        days = p1Left; horizonLabel = '7.3 Phase 1 (' + days + 'd left)'; bpCount = Math.min(0.65, days / 42);
+      } else if (inp.win === 'phase1') {
+        days = p1Left;
+        horizonLabel = `v${currentVersionLabel} Phase 1 (${horizons.bannerDateIsEstimated ? 'estimated · ' : ''}${days}d)`;
+        bpCount = Math.min(0.65, days / 42);
         const ab = countMonthlyDay(p1EndIso, 16) * 800;
         const th = countMonthlyDay(p1EndIso, 1) * 1000;
         const sh = inp.stardust ? countMonthlyDay(p1EndIso, 1) * 800 : 0;
-        const styg = Date.parse('2027-01-26T23:59:59Z') > nowMs ? 450 : 0;
+        const styg = Date.parse(fullEndIso) > nowMs ? 450 : 0;
         const evP = Math.max(countEventsPrimos(p1EndIso), 0);
-        const aqQuestP = nowMs < Date.parse('2027-01-05T00:00:00Z') ? 1060 : 0;
+        const aqQuestP = nowMs < Date.parse(p1EndIso) ? 1060 : 0;
         baseF2pPrimos = (inp.dailies ? days * 60 : 0) + evP + aqQuestP + liveCodesPrimos + Math.round((ab + th + styg) * endgameRatio) + sh + 160;
-      } else if (inp.win === '73full') {
-        days = fullLeft; horizonLabel = 'Full v7.3 (' + days + 'd left)'; bpCount = Math.min(1, Math.max(0, days / 42));
+      } else if (inp.win === 'fullpatch') {
+        days = fullLeft;
+        horizonLabel = `Full v${currentVersionLabel} (${horizons.fullPatchDateIsEstimated ? 'estimated · ' : ''}${days}d)`;
+        bpCount = Math.min(1, Math.max(0, days / 42));
         const ab = countMonthlyDay(fullEndIso, 16) * 800;
         const th = countMonthlyDay(fullEndIso, 1) * 1000;
         const sh = inp.stardust ? countMonthlyDay(fullEndIso, 1) * 800 : 0;
-        const styg = Date.parse('2027-01-26T23:59:59Z') > nowMs ? 450 : 0;
+        const styg = Date.parse(fullEndIso) > nowMs ? 450 : 0;
         const evP = countEventsPrimos(fullEndIso);
-        const aqQuestP = nowMs < Date.parse('2027-01-26T00:00:00Z') ? 1750 : 0;
+        const aqQuestP = nowMs < Date.parse(fullEndIso) ? 1750 : 0;
         baseF2pPrimos = (inp.dailies ? days * 60 : 0) + evP + aqQuestP + liveCodesPrimos + Math.round((ab + th + styg) * endgameRatio) + sh + 240;
       } else if (inp.win === '2p') {
         days = 84; horizonLabel = '2 Patches (84d)'; bpCount = 2;
@@ -2970,21 +3196,9 @@
         baseF2pPrimos = dailyP + eventQuestP + endgameP + shopP;
       }
 
-      const welkinExtra = days > 0 ? Math.round(days * welkinPerDay()) : 0;
-      const bpExtra = days > 0 ? Math.round(bpCount * 1320) : 0;
-
-      const totals = {
-        f2p: savedPrimos + baseF2pPrimos,
-        welkin: savedPrimos + baseF2pPrimos + welkinExtra,
-        bp: savedPrimos + baseF2pPrimos + bpExtra,
-        both: savedPrimos + baseF2pPrimos + welkinExtra + bpExtra
-      };
-      const wishes = {
-        f2p: Math.floor(totals.f2p / 160),
-        welkin: Math.floor(totals.welkin / 160),
-        bp: Math.floor(totals.bp / 160),
-        both: Math.floor(totals.both / 160)
-      };
+      const { totals, wishes, welkinExtra, bpExtra } = calculateWishTierTotals(
+        savedPrimos, baseF2pPrimos, days, bpCount, welkinPerDay()
+      );
 
       ['f2p', 'welkin', 'bp', 'both'].forEach((k) => {
         if ($(`pt-${k}-w`)) $(`pt-${k}-w`).textContent = fmtNum(wishes[k]);
@@ -3011,19 +3225,50 @@
       const hard = isWeap ? 80 : 90;
       const isGuar = inp.guarantee === 'guaranteed';
       const guarTarget = isGuar ? hard : hard * 2;
+      const pityInput = $('wi-pity');
+      if (pityInput) {
+        pityInput.max = String(hard - 1);
+        if (Number(pityInput.value) !== inp.pity) pityInput.value = String(inp.pity);
+      }
+      const pityLabel = $('wi-pity-label');
+      if (pityLabel) pityLabel.textContent = `Current Pity (0–${hard - 1})`;
+      const notGuaranteedOption = $('wi-status-not-guaranteed');
+      if (notGuaranteedOption) notGuaranteedOption.textContent = isWeap
+        ? 'Not Guaranteed (37.5% target on next 5-Star)'
+        : 'Not Guaranteed (50 / 50 base)';
+      const guaranteedOption = $('wi-status-guaranteed');
+      if (guaranteedOption) guaranteedOption.textContent = isWeap
+        ? 'Epitomized Path Point Active (Next 5-Star Target)'
+        : 'Featured Character Guaranteed (Next 5-Star)';
+
+      if ($('wish-ref-soft-value')) $('wish-ref-soft-value').textContent = `Pull ${soft}`;
+      if ($('wish-ref-soft-note')) $('wish-ref-soft-note').textContent = isWeap
+        ? 'Community estimate · ramp from about 63'
+        : 'Community estimate · +6 percentage points / wish';
+      if ($('wish-ref-hard-value')) $('wish-ref-hard-value').textContent = `Pull ${hard}`;
+      if ($('wish-ref-hard-note')) $('wish-ref-hard-note').textContent = isWeap
+        ? '90 on Character · 1 Fate Point'
+        : '80 on Weapon · shared character pity';
+      if ($('wish-ref-featured-title')) $('wish-ref-featured-title').textContent = isWeap ? 'Chosen Weapon' : 'Featured Character';
+      if ($('wish-ref-featured-rate')) $('wish-ref-featured-rate').textContent = isWeap ? '37.5%' : '55%';
+      if ($('wish-ref-featured-note')) $('wish-ref-featured-note').textContent = isWeap
+        ? 'Initial target chance · Epitomized Path'
+        : 'Consolidated incl. Radiance · not modeled';
+      if ($('wish-ref-guarantee-pulls')) $('wish-ref-guarantee-pulls').textContent = `${fmtNum(guarTarget)} Pulls`;
+      if ($('wish-ref-guarantee-primos')) $('wish-ref-guarantee-primos').textContent = `${fmtNum(guarTarget * 160)} Primos · from zero pity`;
       const effPity = curW + Math.min(hard - 1, inp.pity);
 
       if ($('pk-total-wishes')) $('pk-total-wishes').textContent = fmtNum(curW);
       if ($('pk-total-primos')) $('pk-total-primos').textContent = `${fmtNum(curP)} Primos`;
       if ($('pk-eff-pity')) $('pk-eff-pity').textContent = fmtNum(effPity);
-      if ($('pk-pity-breakdown')) $('pk-pity-breakdown').textContent = `${curW} + ${Math.min(hard - 1, inp.pity)} pity`;
+      if ($('pk-pity-breakdown')) $('pk-pity-breakdown').textContent = `${fmtNum(curW)} projected pulls + ${inp.pity} starting pity · resets at each 5-Star`;
       if ($('pk-income-wishes')) $('pk-income-wishes').textContent = `+${fmtNum(incW)}`;
       if ($('pk-saved-wishes')) $('pk-saved-wishes').textContent = `${fmtNum(savedWishes)} saved now`;
 
       const scaleMax = hard * 2;
       if ($('pm-soft-lbl')) $('pm-soft-lbl').textContent = `Soft ${soft}`;
       if ($('pm-hard-lbl')) $('pm-hard-lbl').textContent = `Hard ${hard}`;
-      if ($('pm-guar-lbl')) $('pm-guar-lbl').textContent = `Guarantee ${scaleMax}`;
+      if ($('pm-guar-lbl')) $('pm-guar-lbl').textContent = `Guarantee ${guarTarget}`;
       if ($('pm-mark-soft')) $('pm-mark-soft').style.left = `${(soft / scaleMax) * 100}%`;
       if ($('pm-mark-hard')) $('pm-mark-hard').style.left = `${(hard / scaleMax) * 100}%`;
       if ($('pm-fill')) $('pm-fill').style.width = `${Math.min(100, (effPity / scaleMax) * 100).toFixed(1)}%`;
@@ -3032,15 +3277,15 @@
       const verdict = $('planner-verdict');
       if (verdict) {
         if (needForGuar === 0) {
-          verdict.textContent = `Guaranteed! You cover worst-case hard pity (${guarTarget}) with ${effPity - guarTarget} wishes to spare.`;
+          verdict.textContent = `Current savings plus projected income cover the selected banner/path's worst-case target guarantee (${guarTarget} pulls from zero pity), with ${effPity - guarTarget} pulls to spare.`;
         } else if (effPity >= soft) {
-          verdict.textContent = `Reaches ${isGuar ? 'guaranteed' : 'first'} soft pity (${soft}+). Need ${needForGuar} more wishes for worst-case hard guarantee (${guarTarget}).`;
+          verdict.textContent = `Your budget reaches the estimated soft-pity range for a 5-Star (about pull ${soft}). Need ${needForGuar} more pulls for the worst-case target guarantee (${guarTarget}).`;
         } else {
-          verdict.textContent = `Need ${soft - effPity} more wishes to reach soft pity (${soft}), or ${needForGuar} for hard guarantee (${guarTarget}).`;
+          verdict.textContent = `Need ${soft - effPity} more pulls to reach the estimated soft-pity range (about pull ${soft}), or ${needForGuar} more for the worst-case target guarantee (${guarTarget}).`;
         }
       }
 
-      const odds = computeExactPityOdds(curW, inp.pity, isGuar, inp.banner);
+      const odds = computeEstimatedPityOdds(curW, inp.pity, isGuar, inp.banner);
       if ($('prob-any')) $('prob-any').textContent = fmtPct(odds.any);
       if ($('prob-c0-lbl')) $('prob-c0-lbl').textContent = isWeap ? 'Target R1' : 'Featured C0';
       if ($('prob-c1-lbl')) $('prob-c1-lbl').textContent = isWeap ? 'Target R2' : 'Featured C1';
@@ -3082,7 +3327,8 @@
     }
 
     function getPatchObj(id) {
-      return (CONFIG.wishPatches || []).find((p) => p.id === id) || (CONFIG.wishPatches || [])[0];
+      const patches = CONFIG.wishPatches || [];
+      return patches.find((patch) => patch.id === id) || patches[patches.length - 1] || patches[0];
     }
 
     function renderPatchTab() {
@@ -3254,8 +3500,7 @@
 
     function renderOverallTab() {
       const eras = CONFIG.wishEras || [];
-      const wPerPatch = welkinPerPatch(42) / 160;
-      const bPerPatch = 1320 / 160; // 8.25 wishes
+      const tierTotalsForEra = (era) => estimateEraWishTierTotals(era, welkinPerDay());
 
       let sumP = 0, sumF2p = 0, sumBp = 0, sumW = 0, sumBoth = 0;
       const tbody = $('era-table-body');
@@ -3263,10 +3508,11 @@
         tbody.innerHTML = '';
         eras.forEach((era) => {
           const checked = Boolean(state.selectedEras[era.id]);
-          const eF2p = era.f2pWishes;
-          const eBp = eF2p + era.patches * bPerPatch;
-          const eW = eF2p + era.patches * wPerPatch;
-          const eBoth = eF2p + era.patches * (wPerPatch + bPerPatch);
+          const eraTotals = tierTotalsForEra(era);
+          const eF2p = eraTotals.f2p;
+          const eBp = eraTotals.bp;
+          const eW = eraTotals.welkin;
+          const eBoth = eraTotals.both;
           if (checked) {
             sumP += era.patches;
             sumF2p += eF2p;
@@ -3356,15 +3602,7 @@
       const chart = $('era-compare-chart');
       if (chart) {
         chart.innerHTML = '';
-        const rows = eras.map((e) => ({
-          e,
-          vals: {
-            f2p: e.f2pWishes,
-            bp: e.f2pWishes + e.patches * bPerPatch,
-            welkin: e.f2pWishes + e.patches * wPerPatch,
-            both: e.f2pWishes + e.patches * (wPerPatch + bPerPatch)
-          }
-        }));
+        const rows = eras.map((e) => ({ e, vals: tierTotalsForEra(e) }));
         const maxW = Math.max(...rows.map((r) => r.vals.both), 1);
         rows.forEach((r) => {
           chart.appendChild(build4TierBarRow(
@@ -3432,24 +3670,22 @@
 
     const logPulls = (n) => {
       const pEl = $('wi-pity');
-      const fEl = $('wi-fates');
-      const gEl = $('wi-primos');
       if (!pEl) return;
-      let left = n;
-      if (fEl) {
-        const curF = Math.max(0, Number(fEl.value || 0));
-        const usedF = Math.min(curF, left);
-        fEl.value = String(curF - usedF);
-        left -= usedF;
-      }
-      if (left > 0 && gEl) {
-        const curP = Math.max(0, Number(gEl.value || 0));
-        gEl.value = String(Math.max(0, curP - left * 160));
-      }
-      pEl.value = String(Math.min(89, (Number(pEl.value || 0)) + n));
+      const current = readInputs();
+      const balances = spendWishBalances(current, n);
+      if ($('wi-fates')) $('wi-fates').value = String(balances.fates);
+      if ($('wi-glitter')) $('wi-glitter').value = String(balances.glitter);
+      if ($('wi-primos')) $('wi-primos').value = String(balances.primos);
+      if ($('wi-crystals')) $('wi-crystals').value = String(balances.crystals);
+      const pityHard = current.banner === 'weap' ? 80 : 90;
+      const requestedPity = current.pity + n;
+      const reachedHardPity = requestedPity >= pityHard;
+      pEl.value = String(Math.min(pityHard - 1, requestedPity));
       renderPlanner();
       GenshinSFX.tab();
-      showToast('Logged +' + n + ' pull' + (n > 1 ? 's' : '') + ' · Pity now ' + pEl.value);
+      showToast(reachedHardPity
+        ? `Logged +${n} pulls. This batch reaches hard pity; record the 5-Star result and any pulls made after it.`
+        : `Logged +${n} pull${n > 1 ? 's' : ''} · Pity now ${pEl.value}`);
     };
     $('wish-log-1')?.addEventListener('click', () => logPulls(1));
     $('wish-log-10')?.addEventListener('click', () => logPulls(10));
@@ -3458,14 +3694,14 @@
       if ($('wi-guarantee')) $('wi-guarantee').value = '5050';
       renderPlanner();
       GenshinSFX.copy();
-      showToast('Congrats! Pity reset to 0 (next is 50/50).');
+      showToast('Target 5-Star obtained. Pity reset; target is not guaranteed next time.');
     });
     $('wish-log-lose')?.addEventListener('click', () => {
       if ($('wi-pity')) $('wi-pity').value = '0';
       if ($('wi-guarantee')) $('wi-guarantee').value = 'guaranteed';
       renderPlanner();
       GenshinSFX.tab();
-      showToast('Pity reset to 0 · Next 5★ is GUARANTEED!');
+      showToast('Off-target 5-Star obtained. Next target is guaranteed by the banner/path rules.');
     });
     $('wish-export-btn')?.addEventListener('click', () => {
       const payload = { version: 1, exportedAt: new Date().toISOString(), uid: CONFIG.genshinUID, ...readInputs(), tier: state.tier, incCrystals: state.incCrystals };
@@ -3528,7 +3764,7 @@
         if (inp) {
           inp.value = String((Number(inp.value) || 0) + 300);
           renderPlanner();
-          showToast('Added +300 Primogems from livestream codes');
+          showToast('Added 300 Primogems manually; no code was verified.');
         }
       });
     }
@@ -3540,7 +3776,7 @@
         if ($('wi-glitter')) $('wi-glitter').value = '0';
         if ($('wi-pity')) $('wi-pity').value = '0';
         if ($('wi-guarantee')) $('wi-guarantee').value = '5050';
-        if ($('wi-window')) $('wi-window').value = '73full';
+        if ($('wi-window')) $('wi-window').value = 'fullpatch';
         if ($('wi-endgame')) $('wi-endgame').value = 'full';
         if ($('wi-stardust')) $('wi-stardust').checked = true;
         if ($('wi-dailies')) $('wi-dailies').checked = true;

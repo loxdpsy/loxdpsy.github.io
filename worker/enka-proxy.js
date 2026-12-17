@@ -204,12 +204,22 @@ function parseLivestreamHtml(html, now = new Date()) {
   const livestreamISO = airedM ? parseHumanDateToISO(airedM[1], now) : '';
   const codesExpiresISO = validM ? parseHumanDateToISO(validM[1], now) : '';
 
-  let totalPrimos = 0;
-  for (const c of codes) {
-    const pm = /[×x]?\s*(\d+)\s*Primogems/i.exec(c.rewards);
-    if (pm) totalPrimos += Number(pm[1]);
-  }
   const statusExpired = /Status:\s*(?:Expired|Ended)/i.test(plain);
+  const expiryMs = Date.parse(codesExpiresISO || '');
+  const expiryPassed = Number.isFinite(expiryMs) && expiryMs <= now.getTime();
+  const explicitlyExpired = statusExpired || expiryPassed;
+  const communityListedActive = codes.length > 0 && !explicitlyExpired
+    && Number.isFinite(expiryMs) && expiryMs > now.getTime();
+  const activeCodes = communityListedActive ? codes.slice(0, 6) : [];
+  const codesObserved = codes.length > 0 || Boolean(ver);
+  const codesStatus = explicitlyExpired ? 'expired' : communityListedActive ? 'active' : codesObserved ? 'unverified' : '';
+
+  let totalPrimos = 0;
+  for (const c of activeCodes) {
+    const pm = /(?:([0-9]+)\s*(?:[×x]\s*)?Primogems?|Primogems?\s*[×x]\s*([0-9]+)|[×x]\s*([0-9]+)\s*Primogems?)/i.exec(c.rewards);
+    if (pm) totalPrimos += Number(pm[1] || pm[2] || pm[3] || 0);
+  }
+  const hasCodeStatus = codesObserved || explicitlyExpired;
 
   return {
     livestream: livestreamISO
@@ -219,13 +229,14 @@ function parseLivestreamHtml(html, now = new Date()) {
           livestreamNote: 'Estimated community listing from Gengamer; awaiting official HoYoverse announcement.'
         }
       : null,
-    codes: codes.length
+    codes: hasCodeStatus
       ? {
           codesHeading: ver ? `Version ${ver} Livestream Codes` : 'Livestream Redemption Codes',
-          codesTotalReward: totalPrimos > 0 ? `${totalPrimos} Primogems` : `${codes.length} Codes`,
+          codesTotalReward: totalPrimos > 0 ? `${totalPrimos} Primogems` : (activeCodes.length ? `${activeCodes.length} Codes` : (codesStatus === 'expired' ? 'No active codes' : 'No active community listing')),
+          codesStatus,
           codesAiredISO: livestreamISO,
-          codesExpiresISO: statusExpired && !codesExpiresISO ? '1970-01-01T00:00:00Z' : codesExpiresISO,
-          livestreamCodes: codes.slice(0, 6)
+          codesExpiresISO: Number.isFinite(expiryMs) && (communityListedActive || expiryPassed) ? codesExpiresISO : '',
+          livestreamCodes: activeCodes
         }
       : null
   };

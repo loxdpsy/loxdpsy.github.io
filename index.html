@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>loxdpsy | Etherealmber Founder's Station</title>
+<title>Хайтэм? · Genshin Impact Live Station (v7.3)</title>
 <meta name="description" content="Personal founder's station for Haytam (loxdpsy): Etherealmber and Atlas Commerce, Don Toliver (NITROUS), Black Clover (Asta &amp; Liebe), Genshin Impact profile, character and weapon viewer, event handbook, and live countdowns.">
 <meta name="theme-color" content="#151e30">
 <meta name="color-scheme" content="dark">
@@ -68,11 +68,12 @@
 <link rel="stylesheet" href="css/fx.css?v=99">
 <link rel="stylesheet" href="css/atlas-bento.css?v=97">
 <link rel="stylesheet" href="css/ui-refinements.css?v=132">
+<link rel="stylesheet" href="css/hero-dashboard.css?v=1">
 </head>
 <body>
 <div class="gi-theme-veil" id="gi-theme-veil" aria-hidden="true"></div>
 <div class="paimon-loader" id="paimon-loader" role="dialog" aria-modal="true" aria-live="polite" aria-label="Genshin Impact Loading Screen - Etherealmber Founder's Station" aria-hidden="true">
-  <span class="paimon-loader__ver">VER 7.3 &middot; UID 675891424</span>
+  <span class="paimon-loader__ver" id="paimon-loader-version">VER 7.3 &middot; UID 675891424</span>
   <button class="paimon-loader__skip" id="paimon-skip-btn" type="button">Quick Enter</button>
 
   <div class="paimon-loader__stage">
@@ -1294,7 +1295,7 @@
         </div>
         <div class="hfact">
           <dt><span class="dot" aria-hidden="true"></span> Next Countdown</dt>
-          <dd id="meta-stream">—</dd>
+          <dd id="meta-stream" class="hfact__countdowns" role="list" aria-label="Next countdowns">—</dd>
         </div>
         <div class="hfact">
           <dt><span class="dot dot--teal" aria-hidden="true"></span> Region</dt>
@@ -3356,17 +3357,17 @@
                         <div class="gi-brief-tile">
                           <span>Character Hard Pity</span>
                           <strong>90 Pulls</strong>
-                          <small>Soft pity begins at pull 74 (+6% per wish)</small>
+                          <small>Community estimate: soft-pity ramp from about pull 74</small>
                         </div>
                         <div class="gi-brief-tile">
                           <span>Capturing Radiance</span>
-                          <strong>55 / 45 Eff.</strong>
-                          <small>Consolidated 55% win rate; prevents 3+ straight losses</small>
+                          <strong>55% Consolidated</strong>
+                          <small>Includes Capturing Radiance; per-pull history is not modeled</small>
                         </div>
                         <div class="gi-brief-tile">
                           <span>Weapon Hard Pity</span>
                           <strong>80 Pulls</strong>
-                          <small>Soft pity starts at 63 &middot; Epitomized Path max 1 Fate Point</small>
+                          <small>Community estimate: soft-pity ramp from about pull 63 &middot; Epitomized Path max 1 Fate Point</small>
                         </div>
                         <div class="gi-brief-tile">
                           <span>4&starf; Guarantee</span>
@@ -3375,7 +3376,7 @@
                         </div>
                       </div>
                       <div class="gi-prep-foot">
-                        <span>Turn to <strong>Chapter VI &middot; Wishes</strong> in the bookmark bar to calculate exact pull odds.</span>
+                        <span>Turn to <strong>Chapter VI &middot; Wishes</strong> in the bookmark bar for estimated pull odds. <a href="https://genshin.hoyoverse.com/en/news/detail/125274" target="_blank" rel="noopener noreferrer">HoYoverse rate details</a>.</span>
                       </div>
                     </div>
                   </div>
@@ -3712,7 +3713,7 @@
           </div>
 
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-            <span class="badge badge--teal" id="wish-sync-badge">Live Remaining &middot; Auto-Synced 2h</span>
+            <span class="badge badge--amber" id="wish-sync-badge" title="Planner balances are manual; future income is an estimate">Forecast &middot; Balance Is Manual</span>
             <label class="cal-toggle" title="Include the 300 Genesis Crystals granted immediately per 30-day Welkin Moon purchase (+420 prorated per 42-day patch)">
             <input type="checkbox" id="wish-inc-crystals">
             <span>Include Welkin +300 Crystals</span>
@@ -3776,7 +3777,7 @@
                     <span class="wfield-hint">5 Starglitter = 1 Fate</span>
                   </div>
                   <div class="wfield">
-                    <label for="wi-pity">Current Pity (0 &ndash; 89)</label>
+                    <label for="wi-pity" id="wi-pity-label">Current Pity (0 &ndash; 89)</label>
                     <input id="wi-pity" type="number" min="0" max="89" step="1" value="22">
                   </div>
                   <div class="wfield">
@@ -3789,8 +3790,8 @@
                   <div class="wfield">
                     <label for="wi-guarantee">Next 5-Star Status</label>
                     <select id="wi-guarantee">
-                      <option value="5050">50 / 50 (Not Guaranteed)</option>
-                      <option value="guaranteed">Guaranteed Featured</option>
+                      <option value="5050" id="wi-status-not-guaranteed">Not Guaranteed (Character 50 / 50 base)</option>
+                      <option value="guaranteed" id="wi-status-guaranteed">Featured Target Guaranteed (Next 5-Star)</option>
                     </select>
                   </div>
                   <div class="wfield">
@@ -3798,8 +3799,8 @@
                     <select id="wi-window">
                       <option value="now">Current Savings Only (0d)</option>
                       <option value="curbanner" id="wi-opt-cur">Until Current Banner Ends (Live)</option>
-                      <option value="73p1" id="wi-opt-p1">Through 7.3 Phase 1 (Live left)</option>
-                      <option value="73full" id="wi-opt-full" selected>Through Full 7.3 (Live left)</option>
+                      <option value="phase1" id="wi-opt-p1">Through Current Version Phase 1 (Live left)</option>
+                      <option value="fullpatch" id="wi-opt-full" selected>Through Full Current Version (Live left)</option>
                       <option value="2p">2 Full Patches (84d)</option>
                       <option value="3p">3 Full Patches (126d)</option>
                       <option value="custom">Custom Days</option>
@@ -3813,7 +3814,7 @@
                     <label for="wi-endgame">Endgame Clear Rate</label>
                     <select id="wi-endgame">
                       <option value="full">Full Clear (36★ · Act 10 · Stygian)</option>
-                      <option value="profile">My Record (24★ · Act 6 · Stygian)</option>
+                      <option value="profile">My Record (profile-based estimate)</option>
                       <option value="casual">Half Clear (~50%)</option>
                       <option value="none">Skip Endgame Modes</option>
                     </select>
@@ -3823,16 +3824,16 @@
                 <div class="wish-preset-row" aria-label="Quick live wish counter actions">
                   <button class="resin-btn" type="button" id="wish-log-1">+1 Pull</button>
                   <button class="resin-btn" type="button" id="wish-log-10">+10 Pull</button>
-                  <button class="resin-btn" type="button" id="wish-log-win">5★ Won</button>
-                  <button class="resin-btn" type="button" id="wish-log-lose">5★ Lost</button>
+                  <button class="resin-btn" type="button" id="wish-log-win">Target 5★ Won</button>
+                  <button class="resin-btn" type="button" id="wish-log-lose">Off-Target 5★</button>
                   <button class="resin-btn" type="button" id="wish-use-record-btn">UID Record</button>
-                  <button class="resin-btn" type="button" id="wish-add-codes-btn">+300 Codes</button>
+                  <button class="resin-btn" type="button" id="wish-add-codes-btn" title="Manually add 300 Primogems; this does not verify any code">+300 Primos</button>
                   <button class="resin-btn" type="button" id="wish-import-btn">Import JSON</button>
                   <button class="resin-btn" type="button" id="wish-export-btn">Export JSON</button>
                   <input type="file" id="wish-import-file" accept=".json,application/json" hidden>
                 </div>
                 <p class="resin-note" id="wish-autosync-note" style="margin-top:6px">
-                  <strong>Auto-Sync:</strong> Banner dates, active events, codes &amp; days left update automatically every 2h + live clock. Personal pity saves locally or imports from <code>paimon.moe</code> JSON (HoYoverse authkeys stay private).
+                  <strong>Forecast rules:</strong> Balance and pity are manual and saved locally. Income assumes 60 commission Primogems/day, 90 Welkin/day (+300 purchase crystals only when selected), up to 1,320 Battle Pass-equivalent Primogems per 42-day pass, and up to 5 Stardust Fates per shop reset. Custom and 2/3-patch windows use planning estimates of about 5,100 event/quest Primogems and up to 2,250 endgame Primogems per 42 days. Profile mode linearly scales assumed maxima of 800 Abyss, 1,000 Theater, and 450 Stygian Primogems from recorded stars/acts/stages. These are estimates, not guarantees. Only community-listed active codes with a future expiry are counted, assuming they are unredeemed; HoYoverse redemption is not independently verified. Actual totals depend on claims, eligibility, timing, and clear rate. You can import/export planner data; do not share HoYoverse auth keys.
                 </p>
 
                 <div class="wfield-checks">
@@ -3850,7 +3851,7 @@
               <div class="planner-box">
                 <div class="planner-box__title">
                   <span id="planner-active-tier-label">Active Tier: F2P</span>
-                  <span class="badge badge--gold" id="planner-horizon-badge">Full v7.3 (42d)</span>
+                  <span class="badge badge--gold" id="planner-horizon-badge">Full Current Version</span>
                 </div>
 
                 <dl class="planner-hero-kpi">
@@ -3860,9 +3861,9 @@
                     <small id="pk-total-primos">0 Primos</small>
                   </div>
                   <div class="pkpi">
-                    <dt>Effective Pity</dt>
+                    <dt>Target Pull Budget</dt>
                     <dd class="pkpi--sky" id="pk-eff-pity">0</dd>
-                    <small id="pk-pity-breakdown">0 + 0 pity</small>
+                    <small id="pk-pity-breakdown">0 projected wishes + 0 starting pity</small>
                   </div>
                   <div class="pkpi">
                     <dt>Income Added</dt>
@@ -3887,7 +3888,7 @@
 
                 <p class="resin-note" id="planner-verdict" style="margin-top:6px;color:var(--parchment);font-size:12.5px"></p>
 
-                <div class="prob-grid" aria-label="Exact soft-pity acquisition odds">
+                <div class="prob-grid" aria-label="Estimated pity-based acquisition odds">
                   <div class="prob-box">
                     <span>Any 5★</span>
                     <strong id="prob-any">—</strong>
@@ -3907,11 +3908,14 @@
                 </div>
 
                 <div class="gi-pity-ref" aria-label="Wish pity reference summary">
-                  <div class="gi-pity-ref__cell"><span>Soft Pity</span><strong>Pull 74</strong><small>+6% / wish</small></div>
-                  <div class="gi-pity-ref__cell"><span>Hard Pity</span><strong>Pull 90</strong><small>80 on Weapon</small></div>
-                  <div class="gi-pity-ref__cell"><span>Radiance</span><strong>55 / 45</strong><small>Eff. featured</small></div>
-                  <div class="gi-pity-ref__cell"><span>Worst Case</span><strong>180 Pulls</strong><small>28,800 Primos</small></div>
+                  <div class="gi-pity-ref__cell"><span>Soft Pity (Estimate)</span><strong id="wish-ref-soft-value">Pull 74</strong><small id="wish-ref-soft-note">Community estimate · +6 percentage points / wish</small></div>
+                  <div class="gi-pity-ref__cell"><span>Hard Pity</span><strong id="wish-ref-hard-value">Pull 90</strong><small id="wish-ref-hard-note">80 on Weapon</small></div>
+                  <div class="gi-pity-ref__cell"><span id="wish-ref-featured-title">Featured Rate</span><strong id="wish-ref-featured-rate">55%</strong><small id="wish-ref-featured-note">Consolidated incl. Capturing Radiance*</small></div>
+                  <div class="gi-pity-ref__cell" title="Maximum under the selected guarantee/path state, measured from zero current pity"><span>Target Guarantee Max</span><strong id="wish-ref-guarantee-pulls">180 Pulls</strong><small id="wish-ref-guarantee-primos">28,800 Primos · from zero pity</small></div>
                 </div>
+                <p class="resin-note" id="wish-odds-note" style="margin-top:6px">
+                  Odds are estimates: soft-pity ramps are community-derived; character odds use a standard 50 / 50 and do not simulate Capturing Radiance's hidden history-based mechanic. The displayed 55% is HoYoverse's consolidated featured-character rate including that mechanic, not the per-roll rate used here. Weapon odds model a 37.5% chosen-weapon chance and one Epitomized Path point; path points expire when the weapon banner changes, so update the manual status. <a href="https://genshin.hoyoverse.com/en/news/detail/125274" target="_blank" rel="noopener noreferrer">Official Capturing Radiance rules</a>.
+                </p>
 
                 <div class="gi-wchart-head">
                   <span>4-Tier Total Pull Comparison</span>
@@ -4004,7 +4008,7 @@
           <div class="wish-panel" id="wpanel-overall" role="tabpanel" aria-label="All Genshin version cycles archive" hidden>
             <div class="wish-toolbar">
               <p class="resin-note" style="margin:0;color:var(--dim)">
-                Select any combination of major eras to sum cumulative limited-banner wishes (1.0 through 7.3).
+                Select eras to sum limited-banner wish estimates (1.0–7.3). Later-era figures are preliminary; these totals are reference data, not guaranteed account earnings.
               </p>
               <div class="resin-btns">
                 <button class="resin-btn" type="button" id="era-select-all">All Eras (1.x&ndash;7.x)</button>
@@ -4082,7 +4086,7 @@
             Gnostic Hymn BP = 680 Primogems + 4 IF (1,320 equiv./patch).
           </span>
           <span>
-            Historical 1.x&ndash;6.5 totals via Genshin Bookkeeping; 6.6&ndash;7.3 counts are preliminary community estimates and subject to change.
+            Historical 1.x&ndash;6.5 totals are transcribed from community bookkeeping; 6.6&ndash;7.3 are preliminary community estimates. Welkin/BP add-ons normalize every patch to 42 days, so they are comparisons, not exact historical purchase totals.
           </span>
         </div>
       </div>
@@ -4556,35 +4560,36 @@
         <section class="codes-panel reveal" id="codes-panel" aria-labelledby="codes-title">
           <div class="codes-head">
             <div>
-              <h3 class="codes-title" id="codes-title">Version 7.3 Livestream Codes</h3>
-              <p class="codes-sub" id="codes-aired">Special Program codes. Redeem opens the official HoYoverse gift page.</p>
+              <h3 class="codes-title" id="codes-title">Genshin Impact Redemption Codes</h3>
+              <p class="codes-sub" id="codes-aired">Codes are shown only when a community listing reports active status and a future expiry; HoYoverse redemption is not independently verified.</p>
             </div>
             <div class="codes-badges">
-              <span class="badge badge--gold" id="codes-reward-total">300 Primogems</span>
-              <span class="badge badge--teal" id="codes-status-badge">
+              <span class="badge badge--gold" id="codes-reward-total">No active community listing</span>
+              <span class="badge badge--amber" id="codes-status-badge">
                 <span class="badge__dot" aria-hidden="true"></span>
-                <span id="codes-status-text">Active</span>
+                <span id="codes-status-text">Unverified</span>
               </span>
             </div>
           </div>
 
-          <div class="codes-expiry" role="timer" aria-label="Time remaining until livestream codes expire">
-            <p class="codes-expiry__label" id="codes-valid-until">Checking expiry...</p>
-            <span class="codes-expiry__timer" id="codes-timer">—</span>
+          <div class="codes-expiry" role="timer" aria-label="Time remaining until the listed code expiry">
+            <p class="codes-expiry__label" id="codes-valid-until">Status not verified</p>
+            <span class="codes-expiry__timer" id="codes-timer">No verified expiry</span>
           </div>
 
           <div class="codes-ended-box" id="codes-ended-box" role="status" aria-live="polite">
-            <p id="codes-ended-text"><strong>Ended:</strong> These livestream codes have expired and are hidden automatically.</p>
+            <p id="codes-ended-text"><strong>Unverified:</strong> No codes are shown until a current, unexpired status can be substantiated.</p>
 
           </div>
 
-          <div class="codes-list" id="codes-list"></div>
+          <div class="codes-list" id="codes-list" hidden></div>
 
           <div class="codes-foot">
-            <button class="btn-copy" id="copy-all-codes-btn" type="button">Copy all codes</button>
+            <button class="btn-copy" id="copy-all-codes-btn" type="button" hidden>Copy all codes</button>
             <p>
-              Auto-synced every 2h from
-              <a id="link-codes-source" href="https://genshin-countdown.gengamer.in/livestream" target="_blank" rel="noopener noreferrer">genshin-countdown.gengamer.in/livestream</a>
+              Community listing from
+              <a id="link-codes-source" href="https://genshin-countdown.gengamer.in/livestream" target="_blank" rel="noopener noreferrer">genshin-countdown.gengamer.in/livestream</a>;
+              refreshes when the countdown worker is available. Not an official HoYoverse verification.
               <span id="countdowns-sync-stamp"></span>
             </p>
           </div>
@@ -7343,36 +7348,12 @@ const CONFIG = {
   /* LIVESTREAM:END */
 
   /* CODES:START */
-  codesHeading:          "Active Genshin Impact Codes · Community Mirror",
-  codesTotalReward:      "6 Active Codes",
+  codesHeading:          "Genshin Impact Redemption Codes",
+  codesTotalReward:      "No active community listing",
+  codesStatus:           "unverified",
   codesAiredISO:         "",
   codesExpiresISO:       "",
-  livestreamCodes: [
-    {
-      code: "PJ2KEBRAYSRM",
-      rewards: "Primogem ×60, Adventurer's Experience ×5"
-    },
-    {
-      code: "QYJWQVRI39BE",
-      rewards: "Primogem ×60, Adventurer's Experience ×5"
-    },
-    {
-      code: "QYJW21ZVV5Z8",
-      rewards: "Primogem ×60, Adventurer's Experience ×5"
-    },
-    {
-      code: "QYJW92K1DS3X",
-      rewards: "Primogem ×60, Adventurer's Experience ×5"
-    },
-    {
-      code: "QYJWFB784MFL",
-      rewards: "Primogem ×60, Adventurer's Experience ×5"
-    },
-    {
-      code: "KHTQ9H12ZRJO",
-      rewards: "Primogem ×60, Adventurer's Experience ×5"
-    }
-  ],
+  livestreamCodes: [],
   /* CODES:END */
 
   previewCharacters: [
@@ -8008,12 +7989,12 @@ window.__GUNS_VIEWS_BASE = /*GUNS_VIEWS_START*/27/*GUNS_VIEWS_END*/;
 </script>
 <script src="js/sakuga-fx.js?v=96" defer></script>
 <script src="js/discord-activity-history.js?v=97" defer></script>
-<script src="js/core.js?v=113" defer></script>
+<script src="js/core.js?v=114" defer></script>
 <script src="js/paimon-loader.js?v=1" defer></script>
 <script src="js/discord-activity-popover.js?v=114" defer></script>
 <script src="js/skirk-rift.js?v=97" defer></script>
 <script src="js/asta.js?v=97" defer></script>
-<script src="js/chrome.js?v=106" defer></script>
+<script src="js/chrome.js?v=107" defer></script>
 <script src="js/nitrous.js?v=98" defer></script>
 <script>/* Enable only after the website's Supabase project ref is verified against the migration target. */ window.__LOXDPSY_SITE_METRICS_ENABLED__ = false;</script>
 <script src="js/supabase-config.js?v=97" defer></script>

@@ -854,15 +854,23 @@ export function parseGengamerHtml(html, now = new Date()) {
 
   const airedMatch = new RegExp(`Release\\s+Date\\s*&\\s*Time:\\s*([^<\\n|]{6,72}?\\b${TZ_PAT}\\b)`, 'i').exec(plain);
   const livestreamISO = airedMatch ? parseHumanDateToISO(airedMatch[1], now) : '';
+  const statusExpired = /Status:\s*(?:Expired|Ended)/i.test(plain);
+  const expiryMs = Date.parse(codesExpiresISO || '');
+  const expiryPassed = Number.isFinite(expiryMs) && expiryMs <= now.getTime();
+  const explicitlyExpired = statusExpired || expiryPassed;
+  const communityListedActive = codes.length > 0 && !explicitlyExpired
+    && Number.isFinite(expiryMs) && expiryMs > now.getTime();
+  const activeCodes = communityListedActive ? codes.slice(0, 6) : [];
+  const codesObserved = codes.length > 0 || Boolean(versionStr);
+  const codesStatus = explicitlyExpired ? 'expired' : communityListedActive ? 'active' : codesObserved ? 'unverified' : '';
 
-  if (!codes.length && !livestreamISO) return null;
+  if (!codesObserved && !livestreamISO && !explicitlyExpired) return null;
 
   let totalPrimos = 0;
-  for (const c of codes) {
-    const pm = /[×x]?\s*(\d+)\s*Primogems/i.exec(c.rewards);
-    if (pm) totalPrimos += Number(pm[1]);
+  for (const c of activeCodes) {
+    const pm = /(?:([0-9]+)\s*(?:[×x]\s*)?Primogems?|Primogems?\s*[×x]\s*([0-9]+)|[×x]\s*([0-9]+)\s*Primogems?)/i.exec(c.rewards);
+    if (pm) totalPrimos += Number(pm[1] || pm[2] || pm[3] || 0);
   }
-  const statusExpired = /Status:\s*(?:Expired|Ended)/i.test(plain);
 
   return {
     livestreamLabel: versionStr
@@ -874,10 +882,12 @@ export function parseGengamerHtml(html, now = new Date()) {
     codesHeading: versionStr
       ? `Version ${versionStr} Livestream Codes`
       : 'Livestream Redemption Codes',
-    codesTotalReward: totalPrimos > 0 ? `${totalPrimos} Primogems` : (codes.length ? `${codes.length} Codes` : 'Ended'),
+    codesTotalReward: totalPrimos > 0 ? `${totalPrimos} Primogems` : (activeCodes.length ? `${activeCodes.length} Codes` : (codesStatus === 'expired' ? 'No active codes' : 'No active community listing')),
+    codesStatus,
+    codesObserved,
     codesAiredISO: livestreamISO,
-    codesExpiresISO: statusExpired && !codesExpiresISO ? '1970-01-01T00:00:00Z' : codesExpiresISO,
-    livestreamCodes: codes.slice(0, 6)
+    codesExpiresISO: Number.isFinite(expiryMs) && (communityListedActive || expiryPassed) ? codesExpiresISO : '',
+    livestreamCodes: activeCodes
   };
 }
 
@@ -892,10 +902,19 @@ export function buildLivestreamBlock(data) {
   ].join('\n');
 }
 
-export function buildCodesBlock(data) {
-  const items = (data.livestreamCodes || []).map((c) => [
+export function buildCodesBlock(data, now = new Date()) {
+  const expiryMs = Date.parse(data?.codesExpiresISO || '');
+  const listedCodes = Array.isArray(data?.livestreamCodes) ? data.livestreamCodes : [];
+  const activeCodes = String(data?.codesStatus || '').toLowerCase() === 'active'
+    && Number.isFinite(expiryMs) && expiryMs > now.getTime()
+    ? listedCodes.filter((code) => /^[A-Z0-9]{6,24}$/.test(String(code?.code || '').toUpperCase()))
+    : [];
+  const codesTotalReward = activeCodes.length
+    ? data.codesTotalReward || `${activeCodes.length} Codes`
+    : String(data?.codesStatus || '').toLowerCase() === 'expired' ? 'No active codes' : 'No active community listing';
+  const items = activeCodes.map((c) => [
     '    {',
-    `      code: ${safeJsString(c.code)},`,
+    `      code: ${safeJsString(String(c.code).toUpperCase())},`,
     `      rewards: ${safeJsString(c.rewards)}`,
     '    }'
   ].join('\n')).join(',\n');
@@ -903,7 +922,8 @@ export function buildCodesBlock(data) {
   return [
     `  ${CODES_START}`,
     `  codesHeading:          ${safeJsString(data.codesHeading)},`,
-    `  codesTotalReward:      ${safeJsString(data.codesTotalReward)},`,
+    `  codesTotalReward:      ${safeJsString(codesTotalReward)},`,
+    `  codesStatus:           ${safeJsString(data.codesStatus || 'unverified')},`,
     `  codesAiredISO:         ${safeJsString(data.codesAiredISO)},`,
     `  codesExpiresISO:       ${safeJsString(data.codesExpiresISO)},`,
     items ? '  livestreamCodes: [\n' + items + '\n  ],' : '  livestreamCodes: [],',
@@ -946,13 +966,17 @@ export function isValidMaintenanceData(data, now = new Date()) {
 }
 
 export function isValidCodesData(data, now = new Date()) {
-  if (!data || !Array.isArray(data.livestreamCodes) || data.livestreamCodes.length < 1 || data.livestreamCodes.length > 6) return false;
+  if (!data || !Array.isArray(data.livestreamCodes) || data.livestreamCodes.length > 6) return false;
   if (!data.livestreamCodes.every((item) => /^[A-Z0-9]{6,24}$/.test(String(item?.code || '').toUpperCase())
     && typeof item?.rewards === 'string' && item.rewards.length <= 160)) return false;
-  if (data.codesExpiresISO) {
-    const expiresMs = Date.parse(data.codesExpiresISO);
-    if (!Number.isFinite(expiresMs) || expiresMs <= now.getTime()) return false;
-  }
+
+  const status = String(data.codesStatus || '').toLowerCase();
+  if (status === 'expired') return data.livestreamCodes.length === 0;
+  if (status === 'unverified') return data.livestreamCodes.length === 0 && data.codesObserved === true;
+  if (status !== 'active' || data.livestreamCodes.length === 0) return false;
+
+  const expiresMs = Date.parse(data.codesExpiresISO || '');
+  if (!Number.isFinite(expiresMs) || expiresMs <= now.getTime()) return false;
   if (data.codesAiredISO) {
     const airedMs = Date.parse(data.codesAiredISO);
     if (!Number.isFinite(airedMs) || airedMs > now.getTime() + 30 * 86400000
@@ -1049,20 +1073,32 @@ export function normalizeEnneadCodes(payload, now = new Date()) {
       ? rawRewards.map((reward) => String(reward || '').trim()).filter(Boolean).join(', ')
       : String(rawRewards || '').trim();
     const expiry = timestampToIso(item?.expires_at || item?.expiresAt || item?.expire_time || item?.expiration);
-    if (expiry && Date.parse(expiry) <= now.getTime()) continue;
+    const expiryMs = Date.parse(expiry || '');
+    if (!Number.isFinite(expiryMs) || expiryMs <= now.getTime()) continue;
     codes.push({ code, rewards: rewards.slice(0, 120) || 'In-game rewards', expiry });
     if (codes.length >= 6) break;
   }
-  if (!codes.length) return null;
+  if (!codes.length) {
+    return {
+      codesHeading: 'Genshin Impact Redemption Codes · Community Mirror',
+      codesTotalReward: 'No active community listing',
+      codesStatus: 'unverified',
+      codesObserved: true,
+      codesAiredISO: '',
+      codesExpiresISO: '',
+      livestreamCodes: []
+    };
+  }
   const expiries = codes.map((item) => Date.parse(item.expiry)).filter(Number.isFinite);
   const codesExpiresISO = expiries.length ? new Date(Math.min(...expiries)).toISOString().replace('.000Z', 'Z') : '';
   const totalPrimogems = codes.reduce((sum, item) => {
-    const match = /(?:[×x]?[ ]*)([0-9]+)[ ]*Primogems?/i.exec(item.rewards);
-    return sum + (match ? Number(match[1]) : 0);
+    const match = /(?:([0-9]+)\s*(?:[×x]\s*)?Primogems?|Primogems?\s*[×x]\s*([0-9]+)|[×x]\s*([0-9]+)\s*Primogems?)/i.exec(item.rewards);
+    return sum + Number(match?.[1] || match?.[2] || match?.[3] || 0);
   }, 0);
   return {
-    codesHeading: 'Active Genshin Impact Codes · Community Mirror',
-    codesTotalReward: totalPrimogems ? `${totalPrimogems} Primogems` : `${codes.length} Active Codes`,
+    codesHeading: 'Genshin Impact Redemption Codes · Community Mirror',
+    codesTotalReward: totalPrimogems ? `${totalPrimogems} Primogems` : `${codes.length} Codes`,
+    codesStatus: 'active',
     codesAiredISO: '',
     codesExpiresISO,
     livestreamCodes: codes.map(({ code, rewards }) => ({ code, rewards }))
@@ -2022,20 +2058,26 @@ export function buildReadmeProfileBlock(stats) {
 
 export function buildLivestreamCodesHeaderSvg(codes, now = new Date()) {
   const nowMs = now.getTime();
-  const heading = escapeXml(clipText((codes?.codesHeading || 'Version 7.3 Livestream Codes').toUpperCase(), 38));
-  const total = escapeXml(clipText((codes?.codesTotalReward || '300 Primogems').toUpperCase(), 20));
+  const heading = escapeXml(clipText((codes?.codesHeading || 'Genshin Impact Redemption Codes').toUpperCase(), 38));
   const expMs = codes?.codesExpiresISO ? new Date(codes.codesExpiresISO).getTime() : NaN;
-  const list = Array.isArray(codes?.livestreamCodes) ? codes.livestreamCodes : [];
-  const isExpired = !list.length || (Number.isFinite(expMs) && expMs <= nowMs);
+  const listedCodes = Array.isArray(codes?.livestreamCodes) ? codes.livestreamCodes : [];
+  const validCodes = listedCodes.filter((item) => /^[A-Z0-9]{6,24}$/.test(String(item?.code || '').toUpperCase()));
+  const status = String(codes?.codesStatus || '').toLowerCase();
+  const isExpired = status === 'expired' || (Number.isFinite(expMs) && expMs <= nowMs);
+  const isCommunityListedActive = status === 'active' && validCodes.length > 0 && Number.isFinite(expMs) && expMs > nowMs;
+  const totalText = isCommunityListedActive
+    ? codes?.codesTotalReward || `${validCodes.length} Codes`
+    : isExpired ? 'No active codes' : 'Unverified listing';
+  const total = escapeXml(clipText(totalText.toUpperCase(), 20));
   const validLabel = isExpired
-    ? (Number.isFinite(expMs) && expMs > 0 ? 'EXPIRED · ' + fmtUtcShort(codes.codesExpiresISO) : 'NO ACTIVE CODES')
-    : (codes?.codesExpiresISO ? 'VALID UNTIL ' + fmtUtcShort(codes.codesExpiresISO) : 'EXPIRY TBA');
-  const pillFill = isExpired ? '#3a242c' : '#182338';
-  const pillStroke = isExpired ? '#8a5258' : '#8c7a5b';
-  const pillInk = isExpired ? '#f4c0bb' : '#d3bc8e';
+    ? (Number.isFinite(expMs) && expMs > 0 && expMs <= nowMs ? 'EXPIRED · ' + fmtUtcShort(codes.codesExpiresISO) : 'NO ACTIVE CODES')
+    : isCommunityListedActive ? 'VALID UNTIL ' + fmtUtcShort(codes.codesExpiresISO) : 'NOT VERIFIED';
+  const pillFill = isExpired ? '#3a242c' : isCommunityListedActive ? '#182338' : '#352d1f';
+  const pillStroke = isExpired ? '#8a5258' : isCommunityListedActive ? '#8c7a5b' : '#9b8350';
+  const pillInk = isExpired ? '#f4c0bb' : isCommunityListedActive ? '#d3bc8e' : '#f0d27a';
 
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 62" width="960" height="62" role="img" aria-label="' + heading + ' - ' + total + '">',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 62" width="960" height="62" role="img" aria-label="' + heading + ' - ' + total + ' · Community listing; not independently verified by HoYoverse">',
     '  <rect x="1" y="1" width="958" height="60" rx="10" fill="#232b3e" stroke="#8c7a5b" stroke-width="1.3"/>',
     '  <rect x="5" y="5" width="950" height="52" rx="7" fill="none" stroke="#d3bc8e" stroke-opacity="0.18" stroke-width="0.75"/>',
     '  <rect x="26" y="1" width="164" height="2.6" rx="1.3" fill="#d3bc8e"/>',
@@ -2048,9 +2090,9 @@ export function buildLivestreamCodesHeaderSvg(codes, now = new Date()) {
     '  <rect x="668" y="11" width="266" height="22" rx="11" fill="' + pillFill + '" stroke="' + pillStroke + '" stroke-width="0.9"/>',
     '  <text x="801" y="25.2" text-anchor="middle" fill="' + pillInk + '" font-family="' + FONT_MONO + '" font-size="9.4" font-weight="700">' + escapeXml(validLabel) + '</text>',
     '  <line x1="16" y1="39" x2="944" y2="39" stroke="#5b5241" stroke-width="0.85"/>',
-    '  <text x="36" y="53" fill="#d3bc8e" font-family="' + FONT_SANS + '" font-size="8.9" font-weight="700" letter-spacing="1.45">CODE · CLICK ANY ROW TO REDEEM</text>',
+    '  <text x="36" y="53" fill="#d3bc8e" font-family="' + FONT_SANS + '" font-size="8.9" font-weight="700" letter-spacing="1.45">COMMUNITY LISTING · NOT OFFICIAL</text>',
     '  <text x="286" y="53" fill="#d3bc8e" font-family="' + FONT_SANS + '" font-size="8.9" font-weight="700" letter-spacing="1.45">REWARDS</text>',
-    '  <text x="856" y="53" text-anchor="middle" fill="#d3bc8e" font-family="' + FONT_SANS + '" font-size="8.9" font-weight="700" letter-spacing="1.45">OFFICIAL GIFT</text>',
+    '  <text x="856" y="53" text-anchor="middle" fill="#d3bc8e" font-family="' + FONT_SANS + '" font-size="8.9" font-weight="700" letter-spacing="1.45">HOYOVERSE GIFT LINK</text>',
     '</svg>',
     ''
   ].join('\n');
@@ -2091,12 +2133,20 @@ export function buildLivestreamCodeRowSvg(item, idx, total, isExpired = false) {
   ].join('\n');
 }
 
-export function buildLivestreamCodesEmptySvg(codes) {
-  const exp = codes?.codesExpiresISO ? 'Expired ' + fmtUtcShort(codes.codesExpiresISO) + ' · ' : '';
+export function buildLivestreamCodesEmptySvg(codes, now = new Date()) {
+  const expiryMs = Date.parse(codes?.codesExpiresISO || '');
+  const status = String(codes?.codesStatus || '').toLowerCase();
+  const exp = Number.isFinite(expiryMs) && expiryMs <= now.getTime() && expiryMs > 0
+    ? 'Expired ' + fmtUtcShort(codes.codesExpiresISO) + ' · ' : '';
+  const isUnverified = status !== 'active' && status !== 'expired';
+  const aria = isUnverified ? 'No active community-listed livestream codes' : 'No active livestream codes';
+  const message = isUnverified
+    ? 'Codes stay hidden until a community source lists active status and a future expiry; HoYoverse redemption is not verified.'
+    : 'Codes refresh automatically on the next Special Program Livestream.';
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 48" width="960" height="48" role="img" aria-label="No active livestream codes">',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 48" width="960" height="48" role="img" aria-label="' + aria + '">',
     '  <rect x="1" y="1" width="958" height="46" rx="9" fill="#1d2538" stroke="#7d6e54" stroke-width="1.2"/>',
-    '  <text x="480" y="28" text-anchor="middle" fill="#a9b6cb" font-family="' + FONT_SANS + '" font-size="11.8">' + escapeXml(exp) + 'Codes refresh automatically on the next Special Program Livestream.</text>',
+    '  <text x="480" y="28" text-anchor="middle" fill="#a9b6cb" font-family="' + FONT_SANS + '" font-size="11.8">' + escapeXml(exp) + escapeXml(message) + '</text>',
     '</svg>',
     ''
   ].join('\n');
@@ -2107,25 +2157,29 @@ export function buildReadmeCodesHtml(codes, now = new Date()) {
   const nowMs = now.getTime();
   const heading = escapeXml(codes.codesHeading || 'Livestream Redemption Codes');
   const expMs = codes.codesExpiresISO ? new Date(codes.codesExpiresISO).getTime() : NaN;
-  const list = (Array.isArray(codes.livestreamCodes) ? codes.livestreamCodes : []).slice(0, 6);
-  const isExpired = !list.length || (Number.isFinite(expMs) && expMs <= nowMs);
+  const list = (Array.isArray(codes.livestreamCodes) ? codes.livestreamCodes : []).slice(0, 6)
+    .filter((item) => /^[A-Z0-9]{6,24}$/.test(String(item?.code || '').toUpperCase()));
+  const status = String(codes.codesStatus || '').toLowerCase();
+  const isCommunityListedActive = status === 'active' && list.length > 0
+    && Number.isFinite(expMs) && expMs > nowMs;
+  const displayList = isCommunityListedActive ? list : [];
 
   const lines = [
     '<div align="center">',
-    '  <a href="https://loxdpsy.github.io/loxdpsy/#codes-panel"><img src=".github/assets/livestream-codes-header.svg" alt="' + heading + '" width="100%" /></a>'
+    '  <a href="https://loxdpsy.github.io/loxdpsy/#codes-panel"><img src=".github/assets/livestream-codes-header.svg" alt="' + heading + '" width="100%" /></a>',
+    '  <p><em>Community listing; active status and expiry are not independently verified by HoYoverse.</em></p>'
   ];
 
-  if (isExpired && !list.length) {
+  if (!displayList.length) {
+    const alt = status === 'unverified' ? 'No active community-listed livestream codes' : 'No active livestream codes';
     lines.push(
-      '  <a href="https://loxdpsy.github.io/loxdpsy/#codes-panel"><img src=".github/assets/code-row-empty.svg" alt="No active livestream codes" width="100%" /></a>'
+      '  <a href="https://loxdpsy.github.io/loxdpsy/#codes-panel"><img src=".github/assets/code-row-empty.svg" alt="' + alt + '" width="100%" /></a>'
     );
   } else {
-    list.forEach((c, i) => {
+    displayList.forEach((c, i) => {
       const clean = String(c.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!clean) return;
-      const href = isExpired
-        ? 'https://loxdpsy.github.io/loxdpsy/#codes-panel'
-        : 'https://genshin.hoyoverse.com/en/gift?code=' + encodeURIComponent(clean);
+      const href = 'https://genshin.hoyoverse.com/en/gift?code=' + encodeURIComponent(clean);
       lines.push(
         '  <a href="' + href + '"><img src=".github/assets/code-row-' + i + '.svg" alt="' + clean + ' - ' + escapeXml(c.rewards || 'In-game rewards') + '" width="100%" /></a>'
       );
@@ -2203,6 +2257,14 @@ function readConfigString(html, key) {
   const m = new RegExp(`${key}:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(html);
   if (!m) return '';
   try { return m[1] === '"' ? JSON.parse(`"${m[2]}"`) : m[2]; } catch { return m[2]; }
+}
+
+function syncGenshinDocumentTitle(html) {
+  const version = readConfigString(html, 'currentVersion').trim();
+  if (!version) return html;
+  const title = `Хайтэм? · Genshin Impact Live Station (v${version})`;
+  const titleTag = /<title\b[^>]*>[\s\S]*?<\/title>/i.exec(html);
+  return titleTag ? html.replace(titleTag[0], `<title>${escapeXml(title)}</title>`) : html;
 }
 
 function readConfigNumber(html, key) {
@@ -2330,6 +2392,7 @@ export function syncVersionMetadata(html, banner, now = new Date()) {
     next = replaceConfigString(next, 'nextVersionDateStatus', 'unannounced');
     next = replaceConfigArray(next, 'nextVersionNotes', []);
   }
+  next = syncGenshinDocumentTitle(next);
   return { html: next, updated: next !== html };
 }
 
@@ -2721,7 +2784,10 @@ async function main() {
     }
 
     // Community-maintained codes are a fallback only; their calendar data never drives version metadata.
-    if (!latestCodes && !opts.codesMockFile) {
+    const shouldTryCommunityFallback = !latestCodes
+      || (String(latestCodes.codesStatus || '').toLowerCase() === 'unverified'
+        && (latestCodes.livestreamCodes || []).length === 0);
+    if (shouldTryCommunityFallback && !opts.codesMockFile) {
       const codeResult = await fetchFirstValidated([{
         name: 'Ennead active codes (community fallback)',
         url: ENNEAD_CODES_URL,
@@ -2882,8 +2948,12 @@ async function main() {
 
   if (latestCodes) {
     const expMs = latestCodes.codesExpiresISO ? new Date(latestCodes.codesExpiresISO).getTime() : NaN;
-    const cList = (latestCodes.livestreamCodes || []).slice(0, 6);
-    const isExp = !cList.length || (Number.isFinite(expMs) && expMs <= now.getTime());
+    const codesStatus = String(latestCodes.codesStatus || '').toLowerCase();
+    const isCommunityListedActive = codesStatus === 'active' && Number.isFinite(expMs) && expMs > now.getTime();
+    const cList = isCommunityListedActive
+      ? (latestCodes.livestreamCodes || []).filter((item) => /^[A-Z0-9]{6,24}$/.test(String(item?.code || '').toUpperCase())).slice(0, 6)
+      : [];
+    const isExp = codesStatus === 'expired' || (Number.isFinite(expMs) && expMs <= now.getTime());
     if (await writeSvgIfChanged('livestream-codes-header.svg', buildLivestreamCodesHeaderSvg(latestCodes, now), { dryRun: opts.dryRun, force: opts.force })) {
       changed.push('livestream-codes-header.svg');
     }

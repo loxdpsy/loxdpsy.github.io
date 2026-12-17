@@ -1,0 +1,253 @@
+/* A compact, table-like status dashboard for the Genshin hero. */
+.hero__meta {
+  position: relative;
+  grid-template-columns: minmax(0, .88fr) minmax(0, .88fr) minmax(0, 1.72fr) minmax(0, .88fr);
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid rgba(216, 195, 148, .4) !important;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(216, 195, 148, .34), rgba(126, 184, 247, .2)) !important;
+  box-shadow: 0 16px 38px rgba(2, 7, 17, .32), inset 0 1px rgba(255, 255, 255, .07) !important;
+  isolation: isolate;
+}
+
+.hero__meta::before {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 239, 196, .82), rgba(205, 228, 255, .55), transparent);
+}
+
+.hero__meta .hfact {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 118px;
+  padding: 16px clamp(14px, 1.55vw, 21px) !important;
+  background: linear-gradient(165deg, rgba(18, 29, 49, .99), rgba(12, 19, 33, .98)) !important;
+  color: var(--text);
+}
+
+.hero__meta .hfact dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b5c2d6;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  line-height: 1.2;
+}
+
+.hero__meta .hfact dt .dot {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(216, 195, 148, .09), 0 0 10px rgba(216, 195, 148, .28);
+}
+
+.hero__meta .hfact dt .dot--teal {
+  box-shadow: 0 0 0 3px rgba(126, 184, 247, .09), 0 0 10px rgba(126, 184, 247, .28);
+}
+
+.hero__meta .hfact dd {
+  min-width: 0;
+  margin-top: 10px;
+  color: #f4efe4;
+  font-size: clamp(13px, 1.05vw, 15px);
+  font-weight: 750;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.hero__meta .hfact dd small {
+  display: inline-block;
+  margin-left: 6px;
+  color: #aab7ca;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hero__meta #meta-patch {
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+
+.hero__meta #meta-maint {
+  color: #e5d7b8;
+}
+
+.hero__meta .hfact__countdowns {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.hfact__countdown-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hfact__countdown-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.hfact__countdown-label-text {
+  min-width: 0;
+  overflow: hidden;
+  color: #e7edf5;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hfact__countdown-tag {
+  flex: none;
+  padding: 2px 5px;
+  border: 1px solid rgba(126, 184, 247, .34);
+  border-radius: 999px;
+  background: rgba(48, 80, 119, .24);
+  color: #b9d9ff;
+  font-family: var(--mono);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  line-height: 1.2;
+}
+
+.hfact__countdown-tag--live {
+  border-color: rgba(126, 224, 192, .36);
+  background: rgba(23, 51, 50, .44);
+  color: #a5ead5;
+}
+
+.hfact__countdown-tag--pending {
+  border-color: rgba(216, 195, 148, .4);
+  background: rgba(75, 61, 37, .34);
+  color: #f0dcae;
+}
+
+.hfact__countdown-value {
+  color: #f0d89f;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+html[data-theme="dawn"] .hero__meta {
+  border-color: rgba(160, 131, 73, .42) !important;
+  background: linear-gradient(135deg, rgba(160, 131, 73, .42), rgba(79, 125, 170, .25)) !important;
+  box-shadow: 0 16px 34px rgba(83, 68, 42, .12), inset 0 1px #fff !important;
+}
+
+html[data-theme="dawn"] .hero__meta .hfact {
+  background: linear-gradient(165deg, #fffefa, #f5f1e8) !important;
+  color: #2e2b25 !important;
+}
+
+html[data-theme="dawn"] .hero__meta .hfact dt {
+  color: #675e4d;
+}
+
+html[data-theme="dawn"] .hero__meta .hfact dd,
+html[data-theme="dawn"] .hero__meta #meta-maint {
+  color: #302c25 !important;
+}
+
+html[data-theme="dawn"] .hero__meta .hfact dd small {
+  color: #6f6759;
+}
+
+html[data-theme="dawn"] .hfact__countdown-label-text {
+  color: #373329;
+}
+
+html[data-theme="dawn"] .hfact__countdown-value {
+  color: #795b1e;
+}
+
+html[data-theme="dawn"] .hfact__countdown-tag {
+  border-color: #b7c9da;
+  background: #eef4f8;
+  color: #365777;
+}
+
+html[data-theme="dawn"] .hfact__countdown-tag--live {
+  border-color: #92c3b3;
+  background: #e8f4ee;
+  color: #286751;
+}
+
+html[data-theme="dawn"] .hfact__countdown-tag--pending {
+  border-color: #d8c28d;
+  background: #f8f0dc;
+  color: #735618;
+}
+
+@media (max-width: 860px) {
+  .hero__meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .hero__meta .hfact:nth-child(3),
+  .hero__meta .hfact:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .hero__meta .hfact:nth-child(4) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 68px;
+  }
+
+  .hero__meta .hfact:nth-child(4) dd {
+    margin-top: 0;
+    text-align: right;
+  }
+}
+
+@media (max-width: 390px) {
+  .hero__meta {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .hero__meta .hfact:nth-child(3),
+  .hero__meta .hfact:nth-child(4) {
+    grid-column: auto;
+  }
+
+  .hero__meta .hfact:nth-child(4) {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 88px;
+  }
+
+  .hero__meta .hfact:nth-child(4) dd {
+    margin-top: 10px;
+    text-align: left;
+  }
+}

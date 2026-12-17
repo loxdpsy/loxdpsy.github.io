@@ -3,9 +3,21 @@
       .replace(/\s+/g, ' ').trim()
       .replace(/#/g, '%23').replace(/"/g, '%22').replace(/</g, '%3C').replace(/>/g, '%3E');
 
+    function getGenshinPageTitle(config = {}) {
+      const version = String(config.currentVersion || '').trim();
+      return `Хайтэм? · Genshin Impact Live Station${version ? ` (v${version})` : ''}`;
+    }
+
+    function getPageTitle(key, meta) {
+      if (key !== 'genshin') return meta && meta.title ? meta.title : '';
+      let config = {};
+      try { if (typeof CONFIG !== 'undefined' && CONFIG) config = CONFIG; } catch {}
+      return getGenshinPageTitle(config);
+    }
+
     const PAGE_CHROME = {
       genshin: {
-        title: 'Хайтэм? · Genshin Impact Live Station (v7.3)',
+        title: 'Хайтэм? · Genshin Impact Live Station',
         brandWord: 'Хайтэм',
         brandSuffix: '?',
         brandSub: 'Хайтэм?',
@@ -57,9 +69,15 @@
     };
 
     window.__giRestorePageTitle = function restorePageTitle(overrideKey) {
-      const k = overrideKey || (document.documentElement && document.documentElement.getAttribute('data-page')) || 'genshin';
-      const meta = PAGE_CHROME[k] || PAGE_CHROME.genshin;
-      if (meta && meta.title) document.title = meta.title;
+      const requestedKey = overrideKey || (document.documentElement && document.documentElement.getAttribute('data-page')) || 'genshin';
+      const k = PAGE_CHROME[requestedKey] ? requestedKey : 'genshin';
+      const meta = PAGE_CHROME[k];
+      if (meta) document.title = getPageTitle(k, meta);
+    };
+
+    window.__syncGenshinTitle = function syncGenshinTitle() {
+      const page = document.documentElement && document.documentElement.getAttribute('data-page');
+      if (!page || page === 'genshin') document.title = getPageTitle('genshin', PAGE_CHROME.genshin);
     };
 
     window.__applyPageChrome = function applyPageChrome(pageKey) {
@@ -67,7 +85,7 @@
       const meta = PAGE_CHROME[key];
       if (document.documentElement) document.documentElement.setAttribute('data-page', key);
       if (meta.title) {
-        document.title = meta.title;
+        document.title = getPageTitle(key, meta);
       }
       const fav = document.getElementById('site-favicon');
       if (fav) fav.setAttribute('href', meta.fav);
