@@ -75,7 +75,7 @@ const GENGAMER_MAINT_URL = 'https://genshin-countdown.gengamer.in/maintenance';
 const GENGAMER_LIVESTREAM_URL = 'https://genshin-countdown.gengamer.in/livestream';
 const TIMEOUT_MS = 14_000;
 
-const TZ_PAT = '(?:UTC[+-]\\d{1,2}|UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|CET|CEST|IST|SGT|HKT|JST)';
+const TZ_PAT = '(?:UTC[+-]\\d{1,2}|GMT[+-]\\d{1,2}|UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|CET|CEST|IST|SGT|HKT|JST)';
 
 const ELEMENT_MAP = {
   Ice: 'Cryo', Water: 'Hydro', Fire: 'Pyro', Electric: 'Electro',
@@ -117,14 +117,14 @@ const REGION_LABELS = {
 };
 
 export const DEFAULT_VERSION_EVENTS = [
-  { name: '7.3 Maintenance (5h)', start: '2026-12-15', end: '2026-12-16', category: 'system', reward: '300 Primo' },
+  { name: '7.3 Maintenance (ended early)', start: '2026-12-15', end: '2026-12-16', category: 'system', reward: '300 Primo' },
   { name: 'Phase 1: Anastasya & Danica', start: '2026-12-16', end: '2027-01-05', category: 'wish', reward: '5★ Wishes' },
   { name: "Tsaritsa's Call to Arms", start: '2026-12-16', end: '2026-12-21', category: 'event', reward: '40 Primo' },
   { name: 'Winter Nears Its End (Web)', start: '2026-12-16', end: '2026-12-29', category: 'event', reward: 'Primogems' },
   { name: 'A Study in Divergence', start: '2026-12-18', end: '2026-12-28', category: 'event', reward: '420 Primo' },
   { name: 'Stygian Onslaught', start: '2026-12-23', end: '2027-01-26', category: 'endgame', reward: '450 Primo' },
   { name: "Wind's Refrain, Flower's Name", start: '2026-12-31', end: '2027-01-18', category: 'flagship', reward: '920 + 4★' },
-  { name: 'Phase 2: Varka & Nicole', start: '2027-01-05', end: '2027-01-26', category: 'wish', reward: '5★ Wishes' },
+  { name: 'Phase 2: Varka & Nicole', start: '2027-01-05', end: '2027-01-26', category: 'wish', reward: '5★ Wishes', desc: 'Community estimate; awaiting official Phase II notice.' },
   { name: 'Strategic Planning: Inquiry', start: '2027-01-08', end: '2027-01-18', category: 'event', reward: '420 Primo' },
   { name: 'Overflowing Favor', start: '2027-01-18', end: '2027-01-25', category: 'event', reward: '2x Drops' }
 ];
@@ -241,7 +241,7 @@ export function parseHumanDateToISO(text, now = new Date()) {
   const tzToken = m[7].toUpperCase();
   let offsetMin = TZ_OFFSETS_MIN[tzToken];
   if (offsetMin === undefined) {
-    const um = /^UTC([+-]\d{1,2})$/.exec(tzToken);
+    const um = /^(?:UTC|GMT)([+-]\d{1,2})$/.exec(tzToken);
     if (!um) return '';
     const offsetHours = Number(um[1]);
     if (Math.abs(offsetHours) > 14) return '';
@@ -627,15 +627,15 @@ export function applyEarlyReopenToMaintenance(data, now = new Date()) {
   const startMs = Date.parse(data.maintenanceStartISO || '');
   const scheduledEndMs = Date.parse(data.maintenanceEndISO || '');
   const nowMs = now.getTime();
-  if (!Number.isFinite(startMs) || !Number.isFinite(scheduledEndMs) || nowMs < startMs) return data;
+  if (!Number.isFinite(startMs) || nowMs < startMs) return data;
 
-  const actualEndMs = nowMs < scheduledEndMs ? nowMs : scheduledEndMs;
+  const actualEndMs = Number.isFinite(scheduledEndMs) && nowMs >= scheduledEndMs ? scheduledEndMs : nowMs;
   return {
     ...data,
     maintenanceEndISO: new Date(actualEndMs).toISOString().replace('.000Z', 'Z'),
     maintenanceDurationMin: Math.round((actualEndMs - startMs) / 60_000),
-    maintenanceNote: 'Maintenance ended early; servers are live across all regions.',
-    maintenanceEndedEarly: true
+    maintenanceNote: 'Maintenance ended early or at the observed reopening time; servers are live across all regions.',
+    maintenanceEndedEarly: Number.isFinite(scheduledEndMs) && actualEndMs < scheduledEndMs
   };
 }
 
@@ -647,9 +647,10 @@ export function preserveEarlyMaintenanceEnd(data, saved = {}) {
   const savedEndMs = Date.parse(saved.maintenanceEndISO || '');
   const savedNote = String(saved.maintenanceNote || '');
   const markedEarly = /maintenance\s+ended\s+early|servers\s+are\s+live|early\s+server\s+reopening/i.test(savedNote);
+  const incomingEndWouldOverwriteObserved = !Number.isFinite(newEndMs) || savedEndMs < newEndMs;
   if (!markedEarly || !Number.isFinite(startMs) || !Number.isFinite(savedStartMs)
-    || !Number.isFinite(newEndMs) || !Number.isFinite(savedEndMs)
-    || startMs !== savedStartMs || savedEndMs <= startMs || savedEndMs >= newEndMs) return data;
+    || !Number.isFinite(savedEndMs) || startMs !== savedStartMs
+    || savedEndMs <= startMs || !incomingEndWouldOverwriteObserved) return data;
 
   return {
     ...data,
@@ -673,7 +674,8 @@ export function parseGengamerBannerHtml(html, now = new Date()) {
   const plain = stripTags(raw).replace(/\n+/g, '\n');
   const serversLive = hasEarlyReopenSignal(plain);
   const noteMatch = /(Genshin\s+Impact\s+(?:Version\s+|v)?\d+\.\d+[^\n.]{0,180}\.)/i.exec(plain);
-  const bannerReleaseNote = noteMatch ? noteMatch[1].trim() : '';
+  const sourceReleaseNote = noteMatch ? noteMatch[1].trim() : '';
+  const bannerReleaseNote = `Community estimate from Gengamer; awaiting official HoYoverse confirmation.${sourceReleaseNote ? ` ${sourceReleaseNote}` : ''}`;
   const versionMatch = /Genshin\s+Impact\s+(?:Version\s+|v)?(\d+\.\d+)/i.exec(bannerTitle) || /Genshin\s+Impact\s+(?:Version\s+|v)?(\d+\.\d+)/i.exec(plain);
   const bannerVersion = versionMatch ? versionMatch[1] : '';
   const versionReleaseDate = parseVersionReleaseDate(bannerReleaseNote, bannerVersion);
@@ -763,12 +765,14 @@ export function parseGengamerMaintenanceHtml(html, now = new Date()) {
   const startISO = found[0] || '';
   if (!startISO) return null;
 
-  let durationMin = 300;
+  let durationMin = 0;
+  let endISO = '';
   if (parsedEndISO) {
     const diffMin = Math.round((new Date(parsedEndISO).getTime() - new Date(startISO).getTime()) / 60_000);
-    if (diffMin >= 60 && diffMin <= 720) durationMin = diffMin;
+    if (diffMin < 60 || diffMin > 720) return null;
+    durationMin = diffMin;
+    endISO = parsedEndISO;
   }
-  const endISO = parsedEndISO || new Date(new Date(startISO).getTime() + durationMin * 60_000).toISOString().replace('.000Z', 'Z');
 
   const rewMatch = /Maintenance\s+Rewards?:\s*([^\n|]{3,60})/i.exec(plain);
   const maintenanceRewards = rewMatch
@@ -776,13 +780,16 @@ export function parseGengamerMaintenanceHtml(html, now = new Date()) {
     : 'Primogems ×300';
 
   const isInProgress = /Time\s+until\s+maintenance\s+ends/i.test(plain);
+  const maintenanceNote = isInProgress
+    ? (endISO ? 'Maintenance is in progress; Gengamer lists a reopening time, but HoYoverse has not confirmed it.' : 'Maintenance in progress; official reopening time is unconfirmed.')
+    : (endISO ? 'Maintenance start and end are community estimates listed by Gengamer; awaiting official HoYoverse confirmation.' : 'Estimated start from Gengamer; HoYoverse confirmation pending. End time is unpublished; no duration is assumed.');
   const parsed = {
     maintenanceTitle,
     maintenanceStartISO: startISO,
     maintenanceEndISO: endISO,
     maintenanceDurationMin: durationMin,
     maintenanceRewards,
-    maintenanceNote: isInProgress ? 'Servers currently undergoing scheduled update.' : 'Global simultaneous 5-hour update window (Asia · Europe · America).'
+    maintenanceNote
   };
   return serversLive ? applyEarlyReopenToMaintenance(parsed, now) : parsed;
 }
@@ -793,9 +800,9 @@ export function buildMaintenanceBlock(data) {
     `  maintenanceTitle:       ${safeJsString(data.maintenanceTitle)},`,
     `  maintenanceStartISO:    ${safeJsString(data.maintenanceStartISO)},`,
     `  maintenanceEndISO:      ${safeJsString(data.maintenanceEndISO)},`,
-    `  maintenanceDurationMin: ${Number(data.maintenanceDurationMin) || 300},`,
+    `  maintenanceDurationMin: ${Number(data.maintenanceDurationMin) || 0},`,
     `  maintenanceRewards:     ${safeJsString(data.maintenanceRewards || 'Primogems ×300')},`,
-    `  maintenanceNote:        ${safeJsString(data.maintenanceNote || 'Global simultaneous 5-hour update window.')},`,
+    `  maintenanceNote:        ${safeJsString(data.maintenanceNote || 'Maintenance end time not confirmed.')},`,
     `  ${MAINT_END}`
   ].join('\n');
 }
@@ -863,6 +870,7 @@ export function parseGengamerHtml(html, now = new Date()) {
       : 'Genshin Impact Special Program Livestream',
     livestreamISO,
     livestreamDurationMin: 90,
+    livestreamNote: 'Date listed by Gengamer; awaiting official HoYoverse confirmation.',
     codesHeading: versionStr
       ? `Version ${versionStr} Livestream Codes`
       : 'Livestream Redemption Codes',
@@ -879,6 +887,7 @@ export function buildLivestreamBlock(data) {
     `  livestreamISO:         ${safeJsString(data.livestreamISO)},`,
     `  livestreamDurationMin: ${Number(data.livestreamDurationMin) || 90},`,
     `  livestreamLabel:       ${safeJsString(data.livestreamLabel)},`,
+    `  livestreamNote:        ${safeJsString(data.livestreamNote || 'Date listed by Gengamer; awaiting official HoYoverse confirmation.')},`,
     `  ${LIVESTREAM_END}`
   ].join('\n');
 }
@@ -924,10 +933,14 @@ export function isValidBannerData(data, now = new Date()) {
 export function isValidMaintenanceData(data, now = new Date()) {
   if (!data || !/genshin|maintenance|update/i.test(String(data.maintenanceTitle || ''))) return false;
   const start = Date.parse(data.maintenanceStartISO || '');
-  const end = Date.parse(data.maintenanceEndISO || '');
+  const rawEnd = String(data.maintenanceEndISO || '').trim();
+  const end = Date.parse(rawEnd);
   const duration = Number(data.maintenanceDurationMin);
-  return Number.isFinite(start) && Number.isFinite(end) && end > start
-    && start >= now.getTime() - 30 * 86400000 && start <= now.getTime() + 365 * 86400000
+  const validStart = Number.isFinite(start)
+    && start >= now.getTime() - 30 * 86400000 && start <= now.getTime() + 365 * 86400000;
+  if (!validStart) return false;
+  if (!rawEnd) return data.maintenanceDurationMin === undefined || duration === 0;
+  return Number.isFinite(end) && end > start
     && end - start >= 60 * 60000 && end - start <= 12 * 3600000
     && Number.isFinite(duration) && duration >= 60 && duration <= 720;
 }
@@ -1541,14 +1554,17 @@ ${cardsXml}
 `;
 }
 
-export function buildCountdownsBoardSvg({ banner, maintenance, livestream, currentVersion = '', nextVersion = '', nextVersionName = '', nextVersionDate = '' } = {}, now = new Date()) {
+export function buildCountdownsBoardSvg({ banner, maintenance, livestream, currentVersion = '', nextVersion = '', nextVersionName = '', nextVersionDate = '', nextVersionDateStatus = '' } = {}, now = new Date()) {
   const nowMs = now.getTime();
   const hasNextVersion = Boolean(nextVersion && nextVersion !== 'TBA');
   const patchLabel = hasNextVersion
     ? `v${currentVersion || '—'} → v${nextVersion}`
     : (currentVersion ? `v${currentVersion} → TBA` : 'Version schedule pending');
   const patchSub = hasNextVersion ? (nextVersionName || 'Next version details pending') : 'Next version not announced';
-  const patchDate = hasNextVersion ? fmtDateOnlyShort(nextVersionDate) : 'TBA';
+  const formattedPatchDate = hasNextVersion ? fmtDateOnlyShort(nextVersionDate) : 'TBA';
+  const patchDate = hasNextVersion && nextVersionDateStatus === 'expected'
+    ? `Expected ${formattedPatchDate}`
+    : formattedPatchDate;
   const boardVersion = hasNextVersion ? nextVersion : (currentVersion || '');
   const boardAriaLabel = boardVersion ? `Genshin Impact Version ${boardVersion} Countdowns Board` : 'Genshin Impact Countdowns Board';
 
@@ -1560,12 +1576,21 @@ export function buildCountdownsBoardSvg({ banner, maintenance, livestream, curre
     bTitle = clipText((banner.bannerSubtitle || banner.bannerTitle || 'Event Wish').replace(/\s*\(Tsaritsa\)/i, ''), 20);
     const unique = new Set([t.america, t.europe, t.asia].filter(Boolean));
     const latestMs = Math.max(...[t.america, t.europe, t.asia].map((iso) => (iso ? new Date(iso).getTime() : 0)).filter(Number.isFinite));
+    const unconfirmed = /unconfirm|unofficial|estimate|expected|awaiting official|community/i.test(String(banner.bannerReleaseNote || ''));
     bTime = fmtUtcShort(t.america || t.europe || t.asia);
     if (!latestMs || latestMs <= nowMs) {
-      bBadge = 'ENDED'; bBadgeBg = '#36222c'; bBadgeStroke = '#784548'; bBadgeInk = '#f7c5c0';
-      bLine = 'Awaiting next banner';
+      if (unconfirmed && latestMs) {
+        bBadge = 'EXPECTED'; bBadgeBg = '#1b2f4b'; bBadgeStroke = '#4a70a8'; bBadgeInk = '#cde4ff';
+        bLine = 'Awaiting official notice';
+      } else {
+        bBadge = 'ENDED'; bBadgeBg = '#36222c'; bBadgeStroke = '#784548'; bBadgeInk = '#f7c5c0';
+        bLine = 'Awaiting next banner';
+      }
     } else {
-      bLine = banner.bannerVersion ? `Version ${banner.bannerVersion} · Event Wish` : 'Scheduled Event Wish';
+      if (unconfirmed) {
+        bBadge = 'EXPECTED'; bBadgeBg = '#1b2f4b'; bBadgeStroke = '#4a70a8'; bBadgeInk = '#cde4ff';
+      }
+      bLine = unconfirmed ? 'Community estimate' : banner.bannerVersion ? `Version ${banner.bannerVersion} · Event Wish` : 'Scheduled Event Wish';
     }
   }
 
@@ -1574,20 +1599,29 @@ export function buildCountdownsBoardSvg({ banner, maintenance, livestream, curre
   let mTitle = nextVersion && nextVersion !== 'TBA' ? `Version ${nextVersion} Update` : 'Update Maintenance';
   let mLine = 'Maintenance schedule pending', mTime = 'TBA';
   if (maintenance?.maintenanceStartISO) {
-    const sMs = new Date(maintenance.maintenanceStartISO).getTime();
-    const durMin = Number(maintenance.maintenanceDurationMin) || 300;
-    const eMs = maintenance.maintenanceEndISO ? new Date(maintenance.maintenanceEndISO).getTime() : sMs + durMin * 60_000;
-    const hrs = +(durMin / 60).toFixed(1).replace(/\.0$/, '');
+    const sMs = Date.parse(maintenance.maintenanceStartISO);
+    const eMs = Date.parse(maintenance.maintenanceEndISO || '');
+    const hasEnd = Number.isFinite(eMs) && eMs > sMs;
     const verM = /(\d+\.\d+)/.exec(maintenance.maintenanceTitle || '');
+    const maintenanceNote = String(maintenance.maintenanceNote || '');
+    const startUnconfirmed = /estimated start|community estimate|start[^.]{0,50}(?:unconfirmed|not confirmed)/i.test(maintenanceNote);
     mTitle = verM ? `Version ${verM[1]} Update` : 'Update Maintenance';
-    mLine = clipText(`${hrs}h · ${maintenance.maintenanceRewards || 'Primogems ×300'}`, 24);
+    mLine = hasEnd
+      ? clipText(`${+((eMs - sMs) / 3_600_000).toFixed(1).replace(/\.0$/, '')}h · ${maintenance.maintenanceRewards || 'Primogems ×300'}`, 24)
+      : clipText(`End time TBA · ${maintenance.maintenanceRewards || 'Primogems ×300'}`, 24);
     mTime = fmtUtcShort(maintenance.maintenanceStartISO);
-    if (nowMs >= eMs) {
+    if (nowMs >= sMs && startUnconfirmed) {
+      mBadge = 'EXPECTED'; mBadgeBg = '#1b2f4b'; mBadgeStroke = '#4a70a8'; mBadgeInk = '#cde4ff';
+      mLine = 'Schedule confirmation pending';
+      mTime = 'Expected start passed';
+    } else if (nowMs >= sMs && hasEnd && nowMs >= eMs) {
       mBadge = 'ENDED'; mBadgeBg = '#36222c'; mBadgeStroke = '#784548'; mBadgeInk = '#f7c5c0';
       mLine = 'Servers back online';
     } else if (nowMs >= sMs) {
       mBadge = 'IN MAINT'; mBadgeBg = '#382c1e'; mBadgeStroke = '#a68246'; mBadgeInk = '#f5d284';
-      mTime = 'Ends ' + fmtUtcShort(new Date(eMs).toISOString()).slice(11);
+      mTime = hasEnd ? 'Ends ' + fmtUtcShort(new Date(eMs).toISOString()).slice(11) : 'End time TBA';
+    } else if (startUnconfirmed) {
+      mBadge = 'EXPECTED'; mBadgeBg = '#1b2f4b'; mBadgeStroke = '#4a70a8'; mBadgeInk = '#cde4ff';
     }
   }
 
@@ -1601,9 +1635,14 @@ export function buildCountdownsBoardSvg({ banner, maintenance, livestream, curre
     const verM = /(\d+\.\d+)/.exec(livestream.livestreamLabel || '');
     lTitle = verM ? `${verM[1]} Special Program` : 'Special Program';
     lTime = fmtUtcShort(livestream.livestreamISO);
+    const livestreamNote = String(livestream.livestreamNote || '');
+    const unconfirmed = /unconfirm|estimate|awaiting official|confirmation pending|community/i.test(livestreamNote);
     if (sMs > nowMs) {
-      lBadge = 'UPCOMING'; lBadgeBg = '#1b2f4b'; lBadgeStroke = '#4a70a8'; lBadgeInk = '#cde4ff';
-      lLine = 'Twitch & YouTube';
+      lBadge = unconfirmed ? 'EXPECTED' : 'UPCOMING'; lBadgeBg = '#1b2f4b'; lBadgeStroke = '#4a70a8'; lBadgeInk = '#cde4ff';
+      lLine = unconfirmed ? 'Date unconfirmed' : 'Twitch & YouTube';
+    } else if (unconfirmed) {
+      lBadge = 'EXPECTED'; lBadgeBg = '#1b2f4b'; lBadgeStroke = '#4a70a8'; lBadgeInk = '#cde4ff';
+      lLine = 'Awaiting confirmation';
     } else if (nowMs - sMs < durMs) {
       lBadge = 'LIVE NOW'; lBadgeBg = '#3b2128'; lBadgeStroke = '#9e4c53'; lBadgeInk = '#ffccd0';
       lLine = 'Streaming now';
@@ -1667,7 +1706,7 @@ export function buildCountdownsBoardSvg({ banner, maintenance, livestream, curre
 
 ${cardsXml}
 
-  <text x="480" y="205" text-anchor="middle" fill="#8898b2" font-family="${FONT_SANS}" font-size="9.8">Ad-free mirror of genshin-countdown.gengamer.in · Finished timers automatically switch to Ended</text>
+  <text x="480" y="205" text-anchor="middle" fill="#8898b2" font-family="${FONT_SANS}" font-size="9.8">Gengamer community timing estimates await official HoYoverse confirmation · Finished timers automatically switch to Ended</text>
 </svg>
 `;
 }
@@ -1812,8 +1851,9 @@ export function buildResetsBannersSvg(events = [], now = new Date(), { currentVe
   const nextChronicledWish = chronicledWishes.find((event) => event.start > today);
   const chronFromEvents = activeChronicledWish || nextChronicledWish;
   const wishTitle = escapeXml(clipText(selectedWish?.name || 'No scheduled Event Wish', 32));
+  const selectedWishUnconfirmed = /community estimate|unconfirm|awaiting official|expected|pending notice|exact times pending/i.test(String(selectedWish?.desc || ''));
   const wishDateLine = selectedWish
-    ? `${currentVersion ? `v${currentVersion} · ` : ''}${dateLabel(selectedWish.start)}–${dateLabel(selectedWish.end)}`
+    ? `${selectedWishUnconfirmed ? 'Expected · ' : ''}${currentVersion ? `v${currentVersion} · ` : ''}${dateLabel(selectedWish.start)}–${dateLabel(selectedWish.end)}`
     : 'No confirmed wish schedule';
   const wishRewardLine = escapeXml(clipText(selectedWish?.reward || 'Banner details pending', 32));
   const nextScheduledWish = nextWish || nextChronicledWish;
@@ -1822,8 +1862,10 @@ export function buildResetsBannersSvg(events = [], now = new Date(), { currentVe
     : (nextVersion && nextVersion !== 'TBA' ? `Next patch: ${nextVersion}` : 'Next schedule TBA'), 34));
   const chronTitle = escapeXml(clipText(chronFromEvents?.name || 'No Chronicled Wish scheduled', 38));
   const chronDates = chronFromEvents ? `${dateLabel(chronFromEvents.start)} -> ${dateLabel(chronFromEvents.end)}` : 'Dates TBA';
-  const isWishLive = Boolean(activeWish || activeChronicledWish);
-  const badgeTxt = isWishLive ? 'LIVE NOW' : (nextWish || nextChronicledWish ? 'NEXT CYCLE' : 'SCHEDULE TBA');
+  const activeWishUnconfirmed = /community estimate|unconfirm|awaiting official|expected|pending notice|exact times pending/i.test(String(activeWish?.desc || ''));
+  const isWishLive = Boolean((activeWish || activeChronicledWish) && !activeWishUnconfirmed);
+  const awaitingWishConfirmation = Boolean(activeWish && activeWishUnconfirmed);
+  const badgeTxt = awaitingWishConfirmation ? 'EXPECTED' : isWishLive ? 'LIVE NOW' : (nextWish || nextChronicledWish ? 'NEXT CYCLE' : 'SCHEDULE TBA');
   const badgeBg = isWishLive ? '#143c35' : '#2a2836';
   const badgeInk = isWishLive ? '#8cf4dc' : '#d8c394';
 
@@ -1875,6 +1917,7 @@ export function buildResetsBannersSvg(events = [], now = new Date(), { currentVe
   <text x="508" y="79.5" fill="#f2ece1" font-family="${FONT_SANS}" font-size="9.4" font-weight="700">${wishTitle}</text>
   <text x="508" y="92.5" fill="#a8b8d0" font-family="${FONT_SANS}" font-size="8.0">${wishRewardLine}</text>
   <text x="508" y="104" fill="#d8c394" font-family="${FONT_MONO}" font-size="7.6">${nextWishLine}</text>
+  ${awaitingWishConfirmation ? `<text x="508" y="111" fill="#cde4ff" font-family="${FONT_SANS}" font-size="6.5">Community estimate · awaiting official notice</text>` : ''}
 
   <rect x="702" y="52" width="230" height="60" rx="6" fill="#221d24" stroke="#a68a52" stroke-width="0.9"/>
   <text x="712" y="65.5" fill="#f3cf7a" font-family="${FONT_MONO}" font-size="7.8" font-weight="700">CHRONICLED WISH</text>
@@ -2162,6 +2205,11 @@ function readConfigString(html, key) {
   try { return m[1] === '"' ? JSON.parse(`"${m[2]}"`) : m[2]; } catch { return m[2]; }
 }
 
+function readConfigNumber(html, key) {
+  const match = new RegExp(`\\b${key}\\s*:\\s*(-?\\d+(?:\\.\\d+)?)`).exec(html);
+  return match ? Number(match[1]) : NaN;
+}
+
 function readConfigCodes(html) {
   const start = html.indexOf(CODES_START);
   const end = html.indexOf(CODES_END, start);
@@ -2265,6 +2313,7 @@ export function syncVersionMetadata(html, banner, now = new Date()) {
   if (releaseMs > utcToday) {
     next = replaceConfigString(next, 'nextVersion', version);
     next = replaceConfigString(next, 'nextVersionDate', releaseDate);
+    next = replaceConfigString(next, 'nextVersionDateStatus', 'confirmed');
     if (nextVersion !== version) {
       next = replaceConfigString(next, 'nextVersionName', `Version ${version} — Details pending`);
       next = replaceConfigArray(next, 'nextVersionNotes', []);
@@ -2278,6 +2327,7 @@ export function syncVersionMetadata(html, banner, now = new Date()) {
     next = replaceConfigString(next, 'nextVersion', 'TBA');
     next = replaceConfigString(next, 'nextVersionName', 'Next version not announced');
     next = replaceConfigString(next, 'nextVersionDate', '');
+    next = replaceConfigString(next, 'nextVersionDateStatus', 'unannounced');
     next = replaceConfigArray(next, 'nextVersionNotes', []);
   }
   return { html: next, updated: next !== html };
@@ -2713,6 +2763,7 @@ async function main() {
     const fallbackBanner = latestBanner || {
       bannerSubtitle: readConfigString(html, 'bannerSubtitle'),
       bannerTitle: readConfigString(html, 'bannerTitle'),
+      bannerReleaseNote: readConfigString(html, 'bannerReleaseNote'),
       bannerTimesISO: {
         america: readConfigString(html, 'america'),
         europe: readConfigString(html, 'europe'),
@@ -2723,13 +2774,15 @@ async function main() {
       maintenanceTitle: readConfigString(html, 'maintenanceTitle'),
       maintenanceStartISO: readConfigString(html, 'maintenanceStartISO'),
       maintenanceEndISO: readConfigString(html, 'maintenanceEndISO'),
-      maintenanceDurationMin: 300,
-      maintenanceRewards: readConfigString(html, 'maintenanceRewards')
+      maintenanceDurationMin: readConfigNumber(html, 'maintenanceDurationMin'),
+      maintenanceRewards: readConfigString(html, 'maintenanceRewards'),
+      maintenanceNote: readConfigString(html, 'maintenanceNote')
     };
     const fallbackStream = latestLivestream || {
       livestreamLabel: readConfigString(html, 'livestreamLabel'),
       livestreamISO: readConfigString(html, 'livestreamISO'),
-      livestreamDurationMin: 90
+      livestreamDurationMin: 90,
+      livestreamNote: readConfigString(html, 'livestreamNote')
     };
     const boardSvg = buildCountdownsBoardSvg({
       banner: fallbackBanner,
@@ -2738,7 +2791,8 @@ async function main() {
       currentVersion: readConfigString(html, 'currentVersion'),
       nextVersion: readConfigString(html, 'nextVersion'),
       nextVersionName: readConfigString(html, 'nextVersionName'),
-      nextVersionDate: readConfigString(html, 'nextVersionDate')
+      nextVersionDate: readConfigString(html, 'nextVersionDate'),
+      nextVersionDateStatus: readConfigString(html, 'nextVersionDateStatus')
     }, now);
     if (await writeSvgIfChanged('countdowns-board.svg', boardSvg, { dryRun: opts.dryRun, force: opts.force })) {
       changed.push('countdowns-board.svg');
