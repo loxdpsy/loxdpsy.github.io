@@ -854,3 +854,35 @@ test('Etherealmber uses neutral Atlas Commerce surface tokens in both themes', (
   assert.match(refinements, /#etherealmber \.eth-hero/);
   assert.match(refinements, /#etherealmber \.eth-prog-item/);
 });
+
+test('Genshin profile-book stats hydrate from Enka and prefer real in-game UI icons', () => {
+  const applyStart = core.indexOf('function applyGenshinProfile(');
+  const applyEnd = core.indexOf('// ── Character · Weapon Interactive Viewer', applyStart);
+  assert.ok(applyStart >= 0 && applyEnd > applyStart, 'profile hydration is present');
+  const apply = core.slice(applyStart, applyEnd);
+  for (const id of ['gi-pbook-ach', 'gi-pbook-fr', 'gi-pbook-abyss-floor', 'gi-pbook-abyss-stars', 'gi-pbook-theater', 'gi-pbook-stygian']) {
+    assert.ok(apply.includes(`$('${id}')`), `profile hydration updates ${id}`);
+    assert.ok(html.includes(`id="${id}"`), `profile markup exposes ${id}`);
+  }
+  assert.ok(apply.includes('profileStatCount(p.abyssStars)'));
+  assert.ok(apply.includes('profileStatCount(p.theaterAct)'));
+  assert.ok(apply.includes('profileStatCount(p.stygianIndex)'));
+  assert.ok(core.includes('data.friendship ?? data.friendshipCount ?? data.fetterCount'));
+  assert.ok(core.includes('stygianIndex: data.stygianIndex'));
+
+  const iconStart = core.indexOf('const PROFILE_STAT_ICONS = {');
+  const iconEnd = core.indexOf('pbook.querySelectorAll', iconStart);
+  const iconMap = core.slice(iconStart, iconEnd);
+  const iconSetup = core.slice(iconEnd, core.indexOf('const SHOWCASE_ROSTER', iconEnd));
+  for (const url of [
+    'https://enka.network/ui/UI_BtnIcon_Achievement.png',
+    'https://enka.network/ui/UI_MarkTower.png',
+    'https://enka.network/ui/UI_MarkRoleCombat.png',
+    'https://enka.network/ui/UI_LeyLineChallenge_Medal_3.png',
+    'Icon_Profile_Friendship_Level.png',
+    'Icon_Abyssal_Star.png'
+  ]) assert.ok(iconMap.includes(url), `uses Genshin UI asset ${url}`);
+  assert.ok(iconSetup.includes("img.loading = 'eager'"), 'profile icons bypass hidden-image lazy-loading stalls');
+  assert.ok(iconSetup.includes('img.style.visibility = \'hidden\''));
+  assert.ok(iconSetup.includes("wrap.classList.add('has-real-ico')"));
+});

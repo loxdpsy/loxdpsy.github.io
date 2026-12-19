@@ -11,12 +11,40 @@ const executableWorkerSource = workerSource
 assert.notEqual(executableWorkerSource, workerSource, 'Expected to find the Cloudflare Worker export');
 
 const context = vm.createContext({ console });
-vm.runInContext(`${executableWorkerSource}\nglobalThis.countdownParsers = { parseHumanDateToISO, parseBannerHtml, parseLivestreamHtml, parseMaintenanceHtml };`, context, {
+vm.runInContext(`${executableWorkerSource}\nglobalThis.countdownParsers = { parseHumanDateToISO, parseBannerHtml, parseLivestreamHtml, parseMaintenanceHtml, normalizeEnkaPayload };`, context, {
   filename: 'worker/enka-proxy.js'
 });
 
-const { parseHumanDateToISO, parseBannerHtml, parseLivestreamHtml, parseMaintenanceHtml } = context.countdownParsers;
+const { parseHumanDateToISO, parseBannerHtml, parseLivestreamHtml, parseMaintenanceHtml, normalizeEnkaPayload } = context.countdownParsers;
 const now = new Date('2026-12-16T00:00:00Z');
+
+test('worker profile normalization exposes Enka achievement, endgame, friendship, and Stygian stats', () => {
+  const profile = normalizeEnkaPayload('675891424', {
+    region: 'NA',
+    ttl: 300,
+    playerInfo: {
+      level: 59, worldLevel: 9, finishAchievementNum: 1128,
+      towerFloorIndex: 12, towerLevelIndex: 3, towerStarIndex: 36,
+      theaterActIndex: 6, theaterStarIndex: 10, fetterCount: 22,
+      stygianIndex: 3, stygianSeconds: 44
+    }
+  });
+  assert.equal(profile.achievements, 1128);
+  assert.equal(profile.abyss, '12-3');
+  assert.equal(profile.abyssStars, 36);
+  assert.equal(profile.theaterAct, 6);
+  assert.equal(profile.theaterStars, 10);
+  assert.equal(profile.friendshipCount, 22);
+  assert.equal(profile.stygian, 'Stage 3 (44s)');
+  assert.equal(profile.stygianIndex, 3);
+  assert.equal(profile.stygianSeconds, 44);
+
+  const zeroStars = normalizeEnkaPayload('675891424', {
+    playerInfo: { towerFloorIndex: 12, towerLevelIndex: 3, towerStarIndex: 0, theaterActIndex: 6, theaterStarIndex: 0 }
+  });
+  assert.equal(zeroStars.abyssStars, 0);
+  assert.equal(zeroStars.theaterStars, 0);
+});
 
 test('worker countdown parser normalizes GMT offsets and rejects out-of-range offsets', () => {
   assert.equal(parseHumanDateToISO('January 27, 2027 at 6:00 AM GMT+8', now), '2027-01-26T22:00:00Z');
