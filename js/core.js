@@ -10395,59 +10395,7 @@
     const pbook = $('gi-pbook-inner');
     if (!cgrid || !ncgrid || !pbook) return;
 
-    const PROFILE_STAT_ICONS = {
-      ach: [
-        'https://enka.network/ui/UI_BtnIcon_Achievement.png',
-        'https://akasha.cv/static/media/Achievement.b86c30f4bd659baae9b7.webp',
-        'https://static.wikia.nocookie.net/gensin-impact/images/c/cc/Icon_Profile_Achievement.png/revision/latest?cb=20250904233216',
-        'https://gi.yatta.moe/assets/UI/UI_BtnIcon_Achievement.png'
-      ],
-      fr: [
-        'https://static.wikia.nocookie.net/gensin-impact/images/9/96/Icon_Profile_Friendship_Level.png/revision/latest?cb=20250904233221',
-        'https://gi.yatta.moe/assets/UI/UI_ItemIcon_105.png'
-      ],
-      abyss: [
-        'https://enka.network/ui/UI_MarkTower.png',
-        'https://static.wikia.nocookie.net/gensin-impact/images/c/c0/Icon_Profile_Spiral_Abyss.png/revision/latest?cb=20250904233218',
-        'https://gi.yatta.moe/assets/UI/UI_MarkTower.png'
-      ],
-      star: [
-        'https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png/revision/latest?cb=20250904233540'
-      ],
-      theater: [
-        'https://enka.network/ui/UI_MarkRoleCombat.png',
-        'https://static.wikia.nocookie.net/gensin-impact/images/f/ff/Icon_Profile_Imaginarium_Theater.png/revision/latest?cb=20250904233219',
-        'https://gi.yatta.moe/assets/UI/UI_MarkRoleCombat.png'
-      ],
-      stygian: [
-        'https://enka.network/ui/UI_LeyLineChallenge_Medal_3.png',
-        'https://gi.yatta.moe/assets/UI/UI_LeyLineChallenge_Medal_3.png',
-        'https://static.wikia.nocookie.net/gensin-impact/images/4/41/Stygian_Onslaught.png'
-      ]
-    };
-
-    pbook.querySelectorAll('[data-gi-stat-ico]').forEach((wrap) => {
-      const key = wrap.getAttribute('data-gi-stat-ico');
-      const img = wrap.querySelector('img');
-      const urls = PROFILE_STAT_ICONS[key];
-      if (!img || !urls || !urls.length) return;
-      // Hidden lazy images never fetch in some browsers; eagerly load the game icon and reveal it only on success.
-      img.loading = 'eager';
-      img.hidden = false;
-      img.style.visibility = 'hidden';
-      img.addEventListener('load', () => {
-        if (img.naturalWidth > 0) {
-          img.hidden = false;
-          img.style.removeProperty('visibility');
-          wrap.classList.add('has-real-ico');
-        }
-      });
-      loadImgWithFallbacks(img, urls, () => {
-        img.hidden = true;
-        img.style.removeProperty('visibility');
-        wrap.classList.remove('has-real-ico');
-      });
-    });
+    // Profile-book stat badges are inline SVG, so they remain crisp and reliable offline.
 
     const SHOWCASE_ROSTER = [
       { name: 'Skirk',             short: 'Skirk',       el: 'Cryo',    wt: 'Sword',    r: 5, con: 0, lv: 90, icon: 'UI_AvatarIcon_SkirkNew', splash: 'UI_Gacha_AvatarImg_SkirkNew', liveIdx: 0 },
