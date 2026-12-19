@@ -855,7 +855,7 @@ test('Etherealmber uses neutral Atlas Commerce surface tokens in both themes', (
   assert.match(refinements, /#etherealmber \.eth-prog-item/);
 });
 
-test('Genshin profile-book stats hydrate from Enka and prefer real in-game UI icons', () => {
+test('Genshin profile-book statistics still hydrate from Enka', () => {
   const applyStart = core.indexOf('function applyGenshinProfile(');
   const applyEnd = core.indexOf('// ── Character · Weapon Interactive Viewer', applyStart);
   assert.ok(applyStart >= 0 && applyEnd > applyStart, 'profile hydration is present');
@@ -869,20 +869,56 @@ test('Genshin profile-book stats hydrate from Enka and prefer real in-game UI ic
   assert.ok(apply.includes('profileStatCount(p.stygianIndex)'));
   assert.ok(core.includes('data.friendship ?? data.friendshipCount ?? data.fetterCount'));
   assert.ok(core.includes('stygianIndex: data.stygianIndex'));
+  assert.doesNotMatch(core, /PROFILE_STAT_ICONS/, 'profile-book medals no longer depend on remote image candidates');
+});
 
-  const iconStart = core.indexOf('const PROFILE_STAT_ICONS = {');
-  const iconEnd = core.indexOf('pbook.querySelectorAll', iconStart);
-  const iconMap = core.slice(iconStart, iconEnd);
-  const iconSetup = core.slice(iconEnd, core.indexOf('const SHOWCASE_ROSTER', iconEnd));
-  for (const url of [
-    'https://enka.network/ui/UI_BtnIcon_Achievement.png',
-    'https://enka.network/ui/UI_MarkTower.png',
-    'https://enka.network/ui/UI_MarkRoleCombat.png',
-    'https://enka.network/ui/UI_LeyLineChallenge_Medal_3.png',
-    'Icon_Profile_Friendship_Level.png',
-    'Icon_Abyssal_Star.png'
-  ]) assert.ok(iconMap.includes(url), `uses Genshin UI asset ${url}`);
-  assert.ok(iconSetup.includes("img.loading = 'eager'"), 'profile icons bypass hidden-image lazy-loading stalls');
-  assert.ok(iconSetup.includes('img.style.visibility = \'hidden\''));
-  assert.ok(iconSetup.includes("wrap.classList.add('has-real-ico')"));
+test('Genshin profile statistics use crisp inline SVG badges and a local Cryo emblem', () => {
+  const rowStart = html.indexOf('<div class="gi-pbook__rows">');
+  const rightPageStart = html.indexOf('<!-- RIGHT PAGE:', rowStart);
+  assert.ok(rowStart >= 0 && rightPageStart > rowStart, 'profile-book stat rows are present');
+  const rows = html.slice(rowStart, rightPageStart);
+
+  for (const key of ['ach', 'fr', 'abyss', 'theater', 'stygian']) {
+    const iconStart = rows.indexOf(`data-gi-stat-ico="${key}"`);
+    const iconEnd = rows.indexOf('</span>', iconStart);
+    assert.ok(iconStart >= 0 && iconEnd > iconStart, `inline ${key} badge exists`);
+    assert.match(rows.slice(iconStart, iconEnd), /<svg\b[^>]*viewBox="0 0 24 24"/);
+  }
+  assert.doesNotMatch(rows, /gi-pbook__medal-img|static\.wikia\.nocookie\.net|enka\.network\/ui/);
+  assert.match(genshinCss, /\.gi-pbook__medal\s*\{[\s\S]*?width:32px !important;[\s\S]*?height:32px !important;/);
+  assert.match(genshinCss, /\.gi-pbook__medal > svg\s*\{[\s\S]*?width:18px !important;[\s\S]*?height:18px !important;/);
+  assert.match(genshinCss, /\.gi-pbook__row\s*\{[\s\S]*?font-size:13\.2px !important/);
+
+  assert.match(html, /class="gi-pbook__element-badge" role="img" aria-label="Cryo element" title="Cryo"/);
+  assert.match(html, /src="assets\/gi\/Cryo\.svg"/);
+  const cryoIcon = fs.readFileSync(path.join(root, 'assets', 'gi', 'Cryo.svg'), 'utf8');
+  assert.match(cryoIcon, /viewBox="0 0 24 24"/);
+  assert.match(cryoIcon, /fill="#9ad8ff"/);
+});
+
+test('overview Genshin profile labels use embedded SVGs rather than remote icon images', () => {
+  const mainStart = html.indexOf('<dl class="pstats" aria-label="Primary Genshin Impact statistics">');
+  const mainEnd = html.indexOf('</dl>', mainStart);
+  const subStart = html.indexOf('<dl class="pstats-sub" aria-label="Endgame and companion details">', mainEnd);
+  const subEnd = html.indexOf('</dl>', subStart);
+  const overview = html.slice(mainStart, mainEnd) + html.slice(subStart, subEnd);
+
+  assert.ok(mainStart >= 0 && mainEnd > mainStart && subStart > mainEnd && subEnd > subStart);
+  assert.equal((overview.match(/class="profile-stat-icon"/g) || []).length, 4);
+  assert.equal((overview.match(/<svg\b/g) || []).length, 4);
+  assert.doesNotMatch(overview, /<img\b|static\.wikia\.nocookie\.net/);
+  assert.match(baseCss, /\.profile-stat-icon\s*\{[^}]*fill:currentColor/);
+  assert.match(baseCss, /html\[data-theme="dawn"\] \.profile-stat-icon\s*\{/);
+});
+
+test('profile-book fixed-height lock starts after the responsive auto-height breakpoint', () => {
+  const responsiveStart = genshinCss.indexOf('@media (max-width:960px)');
+  const responsiveEnd = genshinCss.indexOf('@media (max-width:640px)', responsiveStart);
+  const responsive = genshinCss.slice(responsiveStart, responsiveEnd);
+  const lockedStart = genshinCss.indexOf('/* 1. RIGIDLY LOCKED EQUAL-LEVEL 4x4 PROFILE BOOK');
+  const locked = genshinCss.slice(lockedStart, genshinCss.indexOf('  .gi-pbook__left,', lockedStart));
+
+  assert.ok(responsiveStart >= 0 && responsiveEnd > responsiveStart, 'responsive book rule is present');
+  assert.match(responsive, /\.gi-pbook__left,\s*\.gi-pbook__right\{ min-height:0 !important; height:auto !important; \}/);
+  assert.match(locked, /@media \(min-width: 961px\)/);
 });

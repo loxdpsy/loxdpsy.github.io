@@ -1165,49 +1165,76 @@ html[data-theme="dawn"] .toast{
   padding-top:10px !important;
 }
 
-/* 3. Official Genshin Profile UI Stat Row Icons (image-129.png) */
+/* 3. Crisp local profile-book SVG badges and the Cryo element marker */
 .gi-pbook__medal{
-  width:24px !important;
-  height:24px !important;
+  width:32px !important;
+  height:32px !important;
   border-radius:50% !important;
-  background:rgba(155,127,78,.14) !important;
-  border:1px solid rgba(155,127,78,.28) !important;
+  background:linear-gradient(145deg, #fffaf0, #e7d6b2) !important;
+  border:1.5px solid rgba(112,78,28,.62) !important;
   display:inline-flex !important;
   align-items:center !important;
   justify-content:center !important;
-  flex:0 0 24px !important;
+  flex:0 0 32px !important;
   overflow:hidden !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 1px 3px rgba(55,38,12,.18) !important;
 }
-.gi-pbook__medal.has-real-ico{
-  background:rgba(211,188,142,.2) !important;
-  border-color:rgba(155,127,78,.36) !important;
-  padding:1px !important;
+.gi-pbook__medal--stygian{
+  color:#315e78 !important;
+  background:linear-gradient(145deg, #f1fbff, #d5e9f1) !important;
+  border-color:rgba(54,105,133,.68) !important;
 }
-.gi-pbook__medal.has-real-ico > svg{ display:none !important; }
-.gi-pbook__medal--stygian.has-real-ico{
-  background:radial-gradient(circle, rgba(35,48,74,.22) 0%, rgba(155,127,78,.14) 100%) !important;
+.gi-pbook__element-badge{
+  position:absolute;
+  right:-7px;
+  bottom:-4px;
+  z-index:4;
+  width:32px;
+  height:32px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  background:linear-gradient(145deg, #234d6b, #10263e);
+  border:1.5px solid #c5edff;
+  box-shadow:0 2px 7px rgba(0,0,0,.48), inset 0 0 0 2px rgba(154,216,255,.16);
 }
-.gi-pbook__medal-img{
-  width:20px !important;
-  height:20px !important;
-  object-fit:contain !important;
+.gi-pbook__element-badge img{
   display:block;
-  filter:drop-shadow(0 1px 1px rgba(48,32,12,.22));
+  width:21px;
+  height:21px;
+  object-fit:contain;
+  filter:drop-shadow(0 0 3px rgba(154,216,255,.64));
 }
-.gi-pbook__medal-img[hidden]{ display:none !important; }
+.gi-pbook__medal > svg{
+  width:18px !important;
+  height:18px !important;
+  display:block;
+  flex:none;
+  filter:drop-shadow(0 1px 1px rgba(50,35,14,.28));
+}
+.gi-pbook__row{
+  gap:9px !important;
+  padding:6px 5px !important;
+  font-size:13.2px !important;
+  line-height:1.32 !important;
+  color:#44382b !important;
+}
+.gi-pbook__row-k{
+  gap:9px !important;
+  min-width:0 !important;
+  line-height:1.32 !important;
+  color:#493d30 !important;
+  font-weight:700 !important;
+}
+.gi-pbook__row-v{
+  font-size:13px !important;
+  color:#2f281f !important;
+}
 .gi-pbook__star-wrap{
   display:inline-flex;
   align-items:center;
   vertical-align:middle;
 }
-.gi-pbook__star-wrap.has-real-ico > .gi-pbook__star{ display:none !important; }
-.gi-pbook__star-img{
-  width:15px !important;
-  height:15px !important;
-  object-fit:contain !important;
-  vertical-align:-2px;
-}
-.gi-pbook__star-img[hidden]{ display:none !important; }
 
 /* 4. Profile Book Locked Equal Height Across All 3 Tabs + 19 Chars / 19 Weapons (image-128.png) */
 .gi-pbook{
@@ -5932,8 +5959,9 @@ html.is-theme-anim .nat-chip{
    Genshin Impact UI/UX Controls + Discord RPC Polish & Skirk Custom Cursor
    ========================================================================== */
 
-/* 1. RIGIDLY LOCKED EQUAL-LEVEL 4x4 PROFILE BOOK — ZERO SHRINK, ZERO SCROLL (image-174.png) */
-@media (min-width: 901px){
+/* 1. RIGIDLY LOCKED EQUAL-LEVEL 4x4 PROFILE BOOK — ZERO SHRINK, ZERO SCROLL (image-174.png)
+   Keep the fixed-height desktop treatment separate from the <=960px auto-height layout above. */
+@media (min-width: 961px){
   .gi-pbook{
     height:618px !important;
     min-height:618px !important;
