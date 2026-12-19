@@ -373,6 +373,32 @@ test('Enka schema accepts a complete profile and rejects malformed player snapsh
   assert.equal(isValidEnkaPayload({ playerInfo: [] }), false);
 });
 
+test('scheduled Enka normalization refreshes every profile-book statistic from playerInfo', async () => {
+  const { normalizePlayerInfo } = await syncModule;
+  const profile = normalizePlayerInfo('675891424', {
+    region: 'NA',
+    playerInfo: {
+      level: 59,
+      worldLevel: 9,
+      finishAchievementNum: 1128,
+      towerFloorIndex: 12,
+      towerLevelIndex: 3,
+      towerStarIndex: 36,
+      theaterActIndex: 6,
+      theaterStarIndex: 10,
+      fetterCount: 22,
+      stygianIndex: 3,
+      stygianSeconds: 44
+    }
+  }, { syncedAt: '2026-12-05T12:00:00.000Z' });
+
+  assert.equal(profile.genshinAchievements, '1128');
+  assert.equal(profile.genshinAbyss, '12-3 (36★)');
+  assert.equal(profile.genshinTheater, 'Act 6 (10★)');
+  assert.equal(profile.genshinFriendship, '22');
+  assert.equal(profile.genshinStygian, 'Stage 3 (44s)');
+});
+
 test('provider fetch retries transient and schema failures, then returns the first validated failover', async () => {
   const { fetchFirstValidated } = await syncModule;
   const calls = [];

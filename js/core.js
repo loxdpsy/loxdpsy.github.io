@@ -364,6 +364,14 @@
     }
   }
 
+  function profileStatCount(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const raw = String(value).replace(/,/g, '').trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) ? n : null;
+  }
+
   // ── Apply Genshin Profile (Enka static or Worker live) ──
   function applyGenshinProfile(p, state = 'synced') {
     const uid = String(p.uid || CONFIG.genshinUID || '').trim();
@@ -396,7 +404,38 @@
     if ($('stat-gi-ach')) $('stat-gi-ach').textContent = fmtNum(p.achievements);
     if ($('stat-gi-abyss')) $('stat-gi-abyss').textContent = p.abyss || '—';
     if ($('stat-gi-theater')) $('stat-gi-theater').textContent = p.theater || '—';
-    if ($('stat-gi-fetter')) $('stat-gi-fetter').textContent = fmtNum(p.friendship);
+    if ($('stat-gi-fetter')) $('stat-gi-fetter').textContent = fmtNum(p.friendship ?? p.friendshipCount);
+
+    // Keep the decorative profile-book rows sourced from the same Enka snapshot as the top stats.
+    const bookAchievements = $('gi-pbook-ach');
+    if (bookAchievements) bookAchievements.textContent = fmtNum(p.achievements);
+    const bookFriendship = $('gi-pbook-fr');
+    if (bookFriendship) bookFriendship.textContent = fmtNum(p.friendship ?? p.friendshipCount);
+
+    const abyssText = String(p.abyss ?? CONFIG.genshinAbyss ?? '').trim();
+    const abyssMatch = /(\d{1,2})\s*[-–]\s*(\d{1,2})(?:\s*(?:\(\s*|\|\s*★?\s*)(\d+)\s*(?:★|stars?)?\s*\)?)?/i.exec(abyssText);
+    const abyssFloor = abyssMatch ? `${abyssMatch[1]}-${abyssMatch[2]}` : '—';
+    const abyssStars = profileStatCount(p.abyssStars) ?? profileStatCount(abyssMatch && abyssMatch[3]);
+    const bookAbyssFloor = $('gi-pbook-abyss-floor');
+    const bookAbyssStars = $('gi-pbook-abyss-stars');
+    if (bookAbyssFloor) bookAbyssFloor.textContent = abyssFloor;
+    if (bookAbyssStars) bookAbyssStars.textContent = abyssStars === null ? '—' : fmtNum(abyssStars);
+
+    const theaterText = String(p.theater ?? CONFIG.genshinTheater ?? '').trim();
+    const theaterMatch = /\bAct\s*(\d+)(?:\s*(?:\(\s*|\|\s*★?\s*)(\d+)\s*(?:★|stars?)?\s*\)?)?/i.exec(theaterText);
+    const theaterAct = profileStatCount(p.theaterAct) ?? profileStatCount(theaterMatch && theaterMatch[1]);
+    const theaterStars = profileStatCount(p.theaterStars) ?? profileStatCount(theaterMatch && theaterMatch[2]);
+    const bookTheater = $('gi-pbook-theater');
+    if (bookTheater) bookTheater.textContent = theaterAct === null ? '—' : `Act ${fmtNum(theaterAct)}${theaterStars === null ? '' : ` | ${fmtNum(theaterStars)}`}`;
+
+    const stygianText = String(p.stygian ?? CONFIG.genshinStygian ?? '').trim();
+    const stygianMatch = /\bStage\s*(\d+)(?:\s*(?:\(\s*|\|\s*)(\d+)\s*s\s*\)?)?/i.exec(stygianText);
+    const stygianStage = profileStatCount(p.stygianIndex) ?? profileStatCount(stygianMatch && stygianMatch[1]);
+    const stygianSeconds = profileStatCount(p.stygianSeconds) ?? profileStatCount(stygianMatch && stygianMatch[2]);
+    const bookStygian = $('gi-pbook-stygian');
+    if (bookStygian) bookStygian.textContent = stygianStage === null
+      ? '—'
+      : `Stage ${fmtNum(stygianStage)}${stygianSeconds === null ? '' : ` | ${fmtNum(stygianSeconds)}s`}`;
 
     const badge = $('gi-sync-badge');
     const lbl = $('gi-sync-label');
@@ -1752,8 +1791,14 @@
             worldLevel: data.worldLevel ?? CONFIG.genshinWorldLevel,
             achievements: data.achievements ?? CONFIG.genshinAchievements,
             abyss: data.abyss || data.spiralAbyss || CONFIG.genshinAbyss,
+            abyssStars: data.abyssStars,
             theater: data.theater || CONFIG.genshinTheater,
-            friendship: data.friendship ?? data.fetterCount ?? CONFIG.genshinFriendship,
+            theaterAct: data.theaterAct,
+            theaterStars: data.theaterStars,
+            friendship: data.friendship ?? data.friendshipCount ?? data.fetterCount ?? CONFIG.genshinFriendship,
+            stygian: data.stygian || CONFIG.genshinStygian,
+            stygianIndex: data.stygianIndex,
+            stygianSeconds: data.stygianSeconds,
             namecardUrl: data.namecardUrl || CONFIG.genshinNamecardUrl,
             syncedAt: data.syncedAt || data.updatedAt || new Date().toISOString()
           }, 'live');
@@ -10352,6 +10397,7 @@
 
     const PROFILE_STAT_ICONS = {
       ach: [
+        'https://enka.network/ui/UI_BtnIcon_Achievement.png',
         'https://akasha.cv/static/media/Achievement.b86c30f4bd659baae9b7.webp',
         'https://static.wikia.nocookie.net/gensin-impact/images/c/cc/Icon_Profile_Achievement.png/revision/latest?cb=20250904233216',
         'https://gi.yatta.moe/assets/UI/UI_BtnIcon_Achievement.png'
@@ -10361,6 +10407,7 @@
         'https://gi.yatta.moe/assets/UI/UI_ItemIcon_105.png'
       ],
       abyss: [
+        'https://enka.network/ui/UI_MarkTower.png',
         'https://static.wikia.nocookie.net/gensin-impact/images/c/c0/Icon_Profile_Spiral_Abyss.png/revision/latest?cb=20250904233218',
         'https://gi.yatta.moe/assets/UI/UI_MarkTower.png'
       ],
@@ -10368,6 +10415,7 @@
         'https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png/revision/latest?cb=20250904233540'
       ],
       theater: [
+        'https://enka.network/ui/UI_MarkRoleCombat.png',
         'https://static.wikia.nocookie.net/gensin-impact/images/f/ff/Icon_Profile_Imaginarium_Theater.png/revision/latest?cb=20250904233219',
         'https://gi.yatta.moe/assets/UI/UI_MarkRoleCombat.png'
       ],
@@ -10383,14 +10431,20 @@
       const img = wrap.querySelector('img');
       const urls = PROFILE_STAT_ICONS[key];
       if (!img || !urls || !urls.length) return;
+      // Hidden lazy images never fetch in some browsers; eagerly load the game icon and reveal it only on success.
+      img.loading = 'eager';
+      img.hidden = false;
+      img.style.visibility = 'hidden';
       img.addEventListener('load', () => {
         if (img.naturalWidth > 0) {
           img.hidden = false;
+          img.style.removeProperty('visibility');
           wrap.classList.add('has-real-ico');
         }
       });
       loadImgWithFallbacks(img, urls, () => {
         img.hidden = true;
+        img.style.removeProperty('visibility');
         wrap.classList.remove('has-real-ico');
       });
     });

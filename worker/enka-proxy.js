@@ -251,6 +251,8 @@ export function normalizeEnkaPayload(uid, payload, { hideUid = false, namecardUr
   const abyssStars = Number(info.towerStarIndex);
   const theaterAct = Number(info.theaterActIndex);
   const theaterStars = Number(info.theaterStarIndex ?? info.theaterStars);
+  const stygianIndex = Number(info.stygianIndex);
+  const stygianSeconds = Number(info.stygianSeconds);
   const ttl = clampTtl(payload.ttl);
   const safeCard = /^https:\/\/enka\.network\/ui\/[A-Za-z0-9_]+\.png$/.test(namecardUrl) ? namecardUrl : null;
 
@@ -263,10 +265,15 @@ export function normalizeEnkaPayload(uid, payload, { hideUid = false, namecardUr
     worldLevel: Number.isFinite(Number(info.worldLevel)) ? Number(info.worldLevel) : null,
     achievements: Number.isFinite(Number(info.finishAchievementNum)) ? Number(info.finishAchievementNum) : null,
     abyss: floor > 0 && chamber > 0 ? `${floor}-${chamber}` : null,
-    abyssStars: floor > 0 && chamber > 0 && abyssStars > 0 ? abyssStars : null,
+    abyssStars: floor > 0 && chamber > 0 && Number.isSafeInteger(abyssStars) && abyssStars >= 0 ? abyssStars : null,
     theaterAct: theaterAct > 0 ? theaterAct : null,
-    theaterStars: theaterAct > 0 && theaterStars > 0 ? theaterStars : null,
+    theaterStars: theaterAct > 0 && Number.isSafeInteger(theaterStars) && theaterStars >= 0 ? theaterStars : null,
     friendshipCount: Number.isFinite(Number(info.fetterCount)) ? Number(info.fetterCount) : null,
+    stygian: stygianIndex > 0
+      ? `Stage ${stygianIndex}${Number.isSafeInteger(stygianSeconds) && stygianSeconds > 0 ? ` (${stygianSeconds}s)` : ''}`
+      : null,
+    stygianIndex: Number.isSafeInteger(stygianIndex) && stygianIndex > 0 ? stygianIndex : null,
+    stygianSeconds: stygianIndex > 0 && Number.isSafeInteger(stygianSeconds) && stygianSeconds > 0 ? stygianSeconds : null,
     namecardId: Number.isFinite(Number(info.nameCardId)) ? Number(info.nameCardId) : null,
     namecardUrl: safeCard,
     ttl,
